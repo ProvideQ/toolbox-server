@@ -31,8 +31,8 @@ class FakePerformancePredictor implements PerformancePredictor {
   }
 
   @Override
-  public Mono<Void> submitFeedback(FeedbackRecord record) {
-    feedback.add(record);
+  public Mono<Void> submitFeedback(FeedbackRecord feedbackRecord) {
+    feedback.add(feedbackRecord);
     return Mono.empty();
   }
 }
