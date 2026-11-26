@@ -1,5 +1,7 @@
 import argparse
+import csv
 import sys
+import time
 from math import sqrt
 
 import numpy as np
@@ -25,6 +27,11 @@ parser = argparse.ArgumentParser(
 parser.add_argument("file")
 parser.add_argument("--output-file")
 parser.add_argument("--size-gate")
+parser.add_argument(
+    "--trace-file",
+    help="Optional CSV that receives one row per objective evaluation "
+    "(step,elapsed_sec,best_in_batch_energy,expected_energy)",
+)
 
 args = parser.parse_args()
 
@@ -51,10 +58,33 @@ for term in range(obj.size()):
 
     qubo[i, j] = num
 
+cl_cost_function = create_QUBO_cl_cost_function(qubo)
+
+if args.trace_file:
+    # QAOAProblem calls the classical cost function exactly once per optimizer evaluation,
+    # so wrapping it records the anytime trace without changing what the solver does.
+    trace_handle = open(args.trace_file, "w", newline="")
+    trace_writer = csv.writer(trace_handle)
+    trace_writer.writerow(["step", "elapsed_sec", "best_in_batch_energy", "expected_energy"])
+    trace_start = time.perf_counter()
+    trace_step = 0
+    untraced_cl_cost_function = cl_cost_function
+
+    def cl_cost_function(counts):
+        global trace_step
+        expected_energy = untraced_cl_cost_function(counts)
+        best_in_batch_energy = min(untraced_cl_cost_function({meas: 1}) for meas in counts)
+        trace_step += 1
+        trace_writer.writerow(
+            [trace_step, time.perf_counter() - trace_start, best_in_batch_energy, expected_energy]
+        )
+        trace_handle.flush()
+        return expected_energy
+
 problem = QAOAProblem(
     create_QUBO_cost_operator(qubo),
     RX_mixer,
-    create_QUBO_cl_cost_function(qubo),
+    cl_cost_function,
 )
 
 
@@ -88,6 +118,9 @@ problem.set_init_function(init_func)
 qarg = QuantumArray(qtype=QuantumVariable(1), shape=(qubo_size))
 res = problem.run(qarg, mes_kwargs={"backend": def_backend}, depth=1)
 res = dict(list(res.items())[:1])
+
+if args.trace_file:
+    trace_handle.close()
 
 if args.output_file:
     # write the solution in the standardized lp-solution format:
