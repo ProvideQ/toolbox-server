@@ -4,9 +4,11 @@ import edu.kit.provideq.formats.core.FormattedValue;
 import edu.kit.provideq.formats.core.families.FormatFamily;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
@@ -22,6 +24,8 @@ public class ProblemManager<InT extends FormatFamily, OutT extends FormatFamily>
   private final Set<Problem<InT, OutT>> exampleInstances;
   private ProblemManagerProvider provider;
   private final ProblemObserver<InT, OutT> registrationObserver = getRegistrationObserver();
+  private final List<ProblemObserver<InT, OutT>> instanceObservers =
+      new CopyOnWriteArrayList<>();
 
   /**
    * Initializes a problem manager for a given problem type without any solvers.
@@ -101,6 +105,7 @@ public class ProblemManager<InT extends FormatFamily, OutT extends FormatFamily>
   public void addInstance(Problem<InT, OutT> instance) {
     this.instances.add(instance);
     instance.addObserver(this.registrationObserver);
+    this.instanceObservers.forEach(instance::addObserver);
 
     for (var subInstance : instance.getSubProblems()) {
       addSubInstanceToOtherManager(subInstance);
@@ -127,6 +132,7 @@ public class ProblemManager<InT extends FormatFamily, OutT extends FormatFamily>
   public void removeInstance(Problem<InT, OutT> instance) {
     this.instances.remove(instance);
     instance.removeObserver(this.registrationObserver);
+    this.instanceObservers.forEach(instance::removeObserver);
 
     for (var subInstance : instance.getSubProblems()) {
       removeSubInstanceFromOtherManager(subInstance);
@@ -145,6 +151,14 @@ public class ProblemManager<InT extends FormatFamily, OutT extends FormatFamily>
         );
 
     otherProvider.removeInstance(subInstance);
+  }
+
+  /**
+   * Attaches an observer to every instance registered with this manager from now on,
+   * sub-problems included, e.g. to react when any problem of this type is solved.
+   */
+  public void addInstanceObserver(ProblemObserver<InT, OutT> observer) {
+    this.instanceObservers.add(observer);
   }
 
   /**
