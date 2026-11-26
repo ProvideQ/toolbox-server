@@ -5,6 +5,7 @@ import edu.kit.provideq.formats.core.converters.ConversionService;
 import edu.kit.provideq.formats.lp.QuboSolutionFamily;
 import edu.kit.provideq.formats.lp.formats.LPFormat;
 import edu.kit.provideq.formats.lp.formats.LPSolutionFormat;
+import edu.kit.provideq.toolbox.ResourceProvider;
 import edu.kit.provideq.toolbox.meta.RuleProperty;
 import edu.kit.provideq.toolbox.meta.RuleType;
 import edu.kit.provideq.toolbox.meta.Solution;
@@ -13,10 +14,14 @@ import edu.kit.provideq.toolbox.meta.SolvingProperties;
 import edu.kit.provideq.toolbox.meta.SubRoutineResolver;
 import edu.kit.provideq.toolbox.meta.setting.SolverSetting;
 import edu.kit.provideq.toolbox.meta.setting.basic.IntegerSetting;
+import edu.kit.provideq.toolbox.prediction.SolverTraceReader;
 import edu.kit.provideq.toolbox.process.ProcessRunner;
 import edu.kit.provideq.toolbox.process.PythonProcessRunner;
 import edu.kit.provideq.toolbox.solvers.qubo.QuboConfiguration;
+import java.io.IOException;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationContext;
@@ -30,19 +35,23 @@ import reactor.core.publisher.Mono;
 public class QrispQuboSolver extends QuboSolver {
   private static final String SETTING_MAX_NUMBER_OF_VARS = "Max Number of Variables";
   private static final int DEFAULT_MAX_NUMBER_OF_VARS = 4;
+  private static final Logger LOGGER = LoggerFactory.getLogger(QrispQuboSolver.class);
 
   private final String scriptPath;
   private final String venv;
   private final ApplicationContext context;
+  private final ResourceProvider resourceProvider;
 
   @Autowired
   public QrispQuboSolver(
       @Value("${path.qrisp.qubo}") String scriptPath,
       @Value("${venv.qrisp.qubo}") String venv,
-      ApplicationContext context) {
+      ApplicationContext context,
+      ResourceProvider resourceProvider) {
     this.scriptPath = scriptPath;
     this.venv = venv;
     this.context = context;
+    this.resourceProvider = resourceProvider;
   }
 
   @Override
@@ -100,13 +109,30 @@ public class QrispQuboSolver extends QuboSolver {
         .withArguments(
             ProcessRunner.INPUT_FILE_PATH,
             "--output-file", ProcessRunner.OUTPUT_FILE_PATH,
-            "--size-gate", String.valueOf(maxNumberOfVariables)
+            "--size-gate", String.valueOf(maxNumberOfVariables),
+            // One row per objective evaluation, sent to the prediction service as feedback.
+            "--trace-file",
+            ProcessRunner.PROBLEM_DIRECTORY_PATH + "/" + SolverTraceReader.TRACE_FILE_NAME
         )
         .writeInputFile(input, "problem.lp")
         .readOutputFile("problem.bin")
         .run(getProblemType(), solution.getId());
 
-    return Mono.just(processResult.applyTo(
-        solution, LPSolutionFormat.INSTANCE, output -> output));
+    processResult.applyTo(solution, LPSolutionFormat.INSTANCE, output -> output);
+    attachTrace(solution);
+    return Mono.just(solution);
+  }
+
+  private void attachTrace(Solution<QuboSolutionFamily> solution) {
+    // The trace is feedback, not part of the result: a missing or broken one never fails a solve.
+    try {
+      var traceFile = resourceProvider.getProblemDirectory(getProblemType(), solution.getId())
+          .toPath()
+          .resolve(SolverTraceReader.TRACE_FILE_NAME);
+      solution.setTrace(SolverTraceReader.read(traceFile));
+    } catch (IOException e) {
+      LOGGER.warn("Could not read the Qrisp trace of solution {}: {}", solution.getId(),
+          e.getMessage());
+    }
   }
 }
