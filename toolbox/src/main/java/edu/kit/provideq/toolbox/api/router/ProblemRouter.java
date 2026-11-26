@@ -117,8 +117,15 @@ public class ProblemRouter {
         .doOnNext(this::validate)
         .map(submittedDto -> {
           var problem = new Problem<>(manager.getType());
-          applySubmittedProblemPatch(manager, problem, submittedDto);
+          // Registered first: the patch may start the solve, and the manager's instance
+          // observers must see it.
           manager.addInstance(problem);
+          try {
+            applySubmittedProblemPatch(manager, problem, submittedDto);
+          } catch (RuntimeException e) {
+            manager.removeInstance(problem);
+            throw e;
+          }
           return problem;
         })
         .map(ProblemDto::fromProblem);
