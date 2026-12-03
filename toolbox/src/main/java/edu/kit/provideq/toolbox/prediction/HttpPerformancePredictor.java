@@ -8,9 +8,9 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 /**
- * Talks to the prediction service (Benchmarking-And-Performance-Prediction/serving) over its
- * versioned HTTP API. Every call is bounded by a timeout, so a slow or hanging service never
- * holds a toolbox thread.
+ * Talks to the prediction service (ProvideQ/benchmarking-and-performance-prediction,
+ * {@code src/bench/serving}) over its versioned HTTP API. Every call is bounded by a timeout, so
+ * a slow or hanging service never holds a toolbox thread.
  */
 public class HttpPerformancePredictor implements PerformancePredictor {
   private static final Duration METADATA_TIMEOUT = Duration.ofSeconds(10);
