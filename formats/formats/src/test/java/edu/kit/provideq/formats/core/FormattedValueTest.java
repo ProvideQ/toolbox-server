@@ -136,6 +136,7 @@ class FormattedValueTest {
 
     @Override
     public void serialize(T value, java.io.Writer writer) throws SerializationException {
+      // no-op: serialization is not exercised by this test stub
     }
   }
 

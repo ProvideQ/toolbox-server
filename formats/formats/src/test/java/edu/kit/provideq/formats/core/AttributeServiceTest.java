@@ -176,6 +176,7 @@ class AttributeServiceTest {
 
     @Override
     public void serialize(T value, java.io.Writer writer) {
+      // no-op: serialization is not exercised by this test stub
     }
   }
 }

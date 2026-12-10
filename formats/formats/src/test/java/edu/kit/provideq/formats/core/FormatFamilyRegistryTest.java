@@ -140,6 +140,7 @@ class FormatFamilyRegistryTest {
 
     @Override
     public void serialize(String value, java.io.Writer writer) {
+      // no-op: serialization is not exercised by this test stub
     }
   }
 }

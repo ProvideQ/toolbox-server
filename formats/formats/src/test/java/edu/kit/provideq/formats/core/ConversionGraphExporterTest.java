@@ -255,6 +255,7 @@ class ConversionGraphExporterTest {
 
     @Override
     public void serialize(String value, Writer writer) {
+      // no-op: serialization is not exercised by this test stub
     }
   }
 }

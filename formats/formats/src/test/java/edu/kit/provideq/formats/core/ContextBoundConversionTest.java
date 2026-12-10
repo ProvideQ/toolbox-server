@@ -153,6 +153,7 @@ class ContextBoundConversionTest {
 
     @Override
     public void serialize(T value, Writer writer) {
+      // no-op: serialization is not exercised by this test stub
     }
   }
 }

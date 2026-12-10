@@ -125,6 +125,7 @@ class SubProblemsConversionTest {
 
     @Override
     public void serialize(String value, Writer writer) {
+      // no-op: serialization is not exercised by this test stub
     }
   }
 
@@ -150,19 +151,23 @@ class SubProblemsConversionTest {
     @Override
     public void onInputChanged(Problem<FormatFamily, FormatFamily> problem,
                                FormattedValue<?> newInput) {
+      // no-op: this event is not relevant for this test
     }
 
     @Override
     public void onSolverChanged(Problem<FormatFamily, FormatFamily> problem,
                                 ProblemSolver<FormatFamily, FormatFamily> newSolver) {
+      // no-op: this event is not relevant for this test
     }
 
     @Override
     public void onSolverReset(Problem<FormatFamily, FormatFamily> problem) {
+      // no-op: this event is not relevant for this test
     }
 
     @Override
     public void onStateChanged(Problem<FormatFamily, FormatFamily> problem, ProblemState newState) {
+      // no-op: this event is not relevant for this test
     }
 
     @Override
@@ -178,6 +183,7 @@ class SubProblemsConversionTest {
     public <SubInT extends FormatFamily, SubOutT extends FormatFamily> void onSubProblemRemoved(
         Problem<FormatFamily, FormatFamily> problem,
         Problem<SubInT, SubOutT> removedSubProblem) {
+      // no-op: this event is not relevant for this test
     }
   }
 
