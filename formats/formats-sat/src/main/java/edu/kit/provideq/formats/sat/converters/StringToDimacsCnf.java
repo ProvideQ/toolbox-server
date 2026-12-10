@@ -36,41 +36,13 @@ public class StringToDimacsCnf {
 
         var lineSegment = line.split(String.valueOf(DimacsCnf.SEPARATOR));
         switch (lineSegment[0].charAt(0)) {
-          case DimacsCnf.COMMENT_START -> {
-            if (lineSegment.length < 3) {
-              break;
-            }
-
-            // Parse comment
-            Integer number = Integer.parseInt(lineSegment[1]);
-            String name =
-                String.join(" ", Arrays.copyOfRange(lineSegment, 2, lineSegment.length));
-            variableMap.put(number, name);
-          }
+          case DimacsCnf.COMMENT_START -> parseCommentLine(lineSegment, variableMap);
           case DimacsCnf.PREAMBLE_START -> {
-            // Parse preamble
-            if (!DimacsCnf.CNF_IDENTIFIER.equals(lineSegment[1])) {
-              throw new ParseException(
-                  "Expected DIMACS CNF identifier %s in header, but found %s".formatted(
-                      DimacsCnf.CNF_IDENTIFIER, lineSegment[1]));
-            }
-
-            variableCount = Integer.parseInt(lineSegment[2]);
-            clauseCount = Integer.parseInt(lineSegment[3]);
+            var preamble = parsePreambleLine(lineSegment);
+            variableCount = preamble.variableCount();
+            clauseCount = preamble.clauseCount();
           }
-          default -> {
-            // Parse clause; the last token is the terminating 0
-            var clause = new ArrayList<Variable>();
-            for (int i = 0; i < lineSegment.length - 1; i++) {
-              var rawNumber = Integer.parseInt(lineSegment[i]);
-              var number = Math.abs(rawNumber);
-              var name = variableMap.get(number);
-
-              var isNegated = rawNumber < 0;
-              clause.add(new Variable(number, name, isNegated));
-            }
-            clauses.add(clause);
-          }
+          default -> clauses.add(parseClauseLine(lineSegment, variableMap));
         }
       }
     } catch (NumberFormatException e) {
@@ -91,5 +63,59 @@ public class StringToDimacsCnf {
     }
 
     return new DimacsCnf(clauses);
+  }
+
+  /**
+   * Parses a comment line declaring a variable name: {@code c <number> <name>}.
+   */
+  private static void parseCommentLine(
+      String[] lineSegment, Map<Integer, String> variableMap) {
+    if (lineSegment.length < 3) {
+      return;
+    }
+
+    Integer number = Integer.parseInt(lineSegment[1]);
+    String name =
+        String.join(" ", Arrays.copyOfRange(lineSegment, 2, lineSegment.length));
+    variableMap.put(number, name);
+  }
+
+  /**
+   * The variable and clause counts declared by a DIMACS CNF preamble line.
+   */
+  private record Preamble(int variableCount, int clauseCount) {
+  }
+
+  /**
+   * Parses the preamble line declaring the variable and clause counts:
+   * {@code p cnf <variables> <clauses>}.
+   */
+  private static Preamble parsePreambleLine(String[] lineSegment) throws ParseException {
+    if (!DimacsCnf.CNF_IDENTIFIER.equals(lineSegment[1])) {
+      throw new ParseException(
+          "Expected DIMACS CNF identifier %s in header, but found %s".formatted(
+              DimacsCnf.CNF_IDENTIFIER, lineSegment[1]));
+    }
+
+    return new Preamble(
+        Integer.parseInt(lineSegment[2]),
+        Integer.parseInt(lineSegment[3]));
+  }
+
+  /**
+   * Parses a clause line; the last token is the terminating 0.
+   */
+  private static List<Variable> parseClauseLine(
+      String[] lineSegment, Map<Integer, String> variableMap) {
+    var clause = new ArrayList<Variable>();
+    for (int i = 0; i < lineSegment.length - 1; i++) {
+      var rawNumber = Integer.parseInt(lineSegment[i]);
+      var number = Math.abs(rawNumber);
+      var name = variableMap.get(number);
+
+      var isNegated = rawNumber < 0;
+      clause.add(new Variable(number, name, isNegated));
+    }
+    return clause;
   }
 }

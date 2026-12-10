@@ -1,5 +1,6 @@
 package edu.kit.provideq.formats.core.families;
 
+import edu.kit.provideq.formats.core.Format;
 import edu.kit.provideq.formats.core.converters.ConversionRegistry;
 import java.util.ArrayList;
 import java.util.List;
@@ -38,30 +39,7 @@ public final class FamilyCoherence {
           if (i == j) {
             continue;
           }
-          var from = members.get(i);
-          var to = members.get(j);
-
-          var pathList = registry.getPaths(from, to);
-          if (pathList.isEmpty()) {
-            // a pair also counts as connected when only the reverse direction has a
-            // path (see ContextBoundFormat): context-connected members may only be
-            // reachable in one direction
-            if (registry.getPaths(to, from).isEmpty()) {
-              failures.add("Family %s: no conversion path from %s to %s"
-                  .formatted(family.getName(), from.getName(), to.getName()));
-            }
-            continue;
-          }
-
-          var shortest = pathList.getFirst();
-          if (shortest.steps().size() > MAX_PATH_LENGTH) {
-            failures.add("Family %s: conversion path from %s to %s is too long (%d steps)"
-                .formatted(
-                    family.getName(),
-                    from.getName(),
-                    to.getName(),
-                    shortest.steps().size()));
-          }
+          checkPair(registry, family, members.get(i), members.get(j), failures);
         }
       }
     }
@@ -69,6 +47,39 @@ public final class FamilyCoherence {
     if (!failures.isEmpty()) {
       throw new IllegalStateException(
           "Family coherence violated:\n" + String.join("\n", failures));
+    }
+  }
+
+  /**
+   * Validates a single member pair of a family and adds a failure entry if the pair is
+   * not connected by a sufficiently short conversion path.
+   */
+  private static void checkPair(
+      ConversionRegistry registry,
+      FormatFamily family,
+      Format<?> from,
+      Format<?> to,
+      List<String> failures) {
+    var pathList = registry.getPaths(from, to);
+    if (pathList.isEmpty()) {
+      // a pair also counts as connected when only the reverse direction has a
+      // path (see ContextBoundFormat): context-connected members may only be
+      // reachable in one direction
+      if (registry.getPaths(to, from).isEmpty()) {
+        failures.add("Family %s: no conversion path from %s to %s"
+            .formatted(family.getName(), from.getName(), to.getName()));
+      }
+      return;
+    }
+
+    var shortest = pathList.getFirst();
+    if (shortest.steps().size() > MAX_PATH_LENGTH) {
+      failures.add("Family %s: conversion path from %s to %s is too long (%d steps)"
+          .formatted(
+              family.getName(),
+              from.getName(),
+              to.getName(),
+              shortest.steps().size()));
     }
   }
 }

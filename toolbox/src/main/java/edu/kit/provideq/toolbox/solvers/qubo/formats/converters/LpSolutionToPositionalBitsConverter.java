@@ -69,28 +69,57 @@ public final class LpSolutionToPositionalBitsConverter
    */
   static LinkedHashSet<String> readBinaryVariables(String lpText)
       throws FormatException {
-    var variables = new LinkedHashSet<String>();
-    var inBinarySection = false;
-    for (var line : lpText.split("\r?\n")) {
-      var trimmed = line.trim();
-      if (trimmed.equalsIgnoreCase("binary")) {
-        inBinarySection = true;
-        continue;
-      }
-      if (inBinarySection) {
-        if (trimmed.equalsIgnoreCase("end") || trimmed.isEmpty()) {
-          break;
-        }
-        for (var variable : trimmed.split("\\s+")) {
-          if (!variables.add(variable)) {
-            throw new FormatException("Duplicate variable in Binary section: " + variable);
-          }
-        }
-      }
+    var lines = lpText.split("\r?\n");
+    var sectionStart = findBinarySectionStart(lines);
+    if (sectionStart < 0) {
+      throw new ParseException("LP file declares no variables in a Binary section");
     }
+
+    var variables = readBinarySection(lines, sectionStart);
     if (variables.isEmpty()) {
       throw new ParseException("LP file declares no variables in a Binary section");
     }
     return variables;
+  }
+
+  /**
+   * Returns the index of the line declaring the {@code Binary} section, or -1 if the LP
+   * file declares none.
+   */
+  private static int findBinarySectionStart(String[] lines) {
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].trim().equalsIgnoreCase("binary")) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /**
+   * Reads the variable names of the {@code Binary} section starting after the given line
+   * index, until the section ends with an {@code end} marker or an empty line.
+   */
+  private static LinkedHashSet<String> readBinarySection(String[] lines, int sectionStart)
+      throws FormatException {
+    var variables = new LinkedHashSet<String>();
+    for (var i = sectionStart + 1; i < lines.length; i++) {
+      var trimmed = lines[i].trim();
+      if (trimmed.equalsIgnoreCase("end") || trimmed.isEmpty()) {
+        return variables;
+      }
+      if (!trimmed.equalsIgnoreCase("binary")) {
+        addBinaryVariables(trimmed, variables);
+      }
+    }
+    return variables;
+  }
+
+  private static void addBinaryVariables(String trimmed, LinkedHashSet<String> variables)
+      throws FormatException {
+    for (var variable : trimmed.split("\\s+")) {
+      if (!variables.add(variable)) {
+        throw new FormatException("Duplicate variable in Binary section: " + variable);
+      }
+    }
   }
 }

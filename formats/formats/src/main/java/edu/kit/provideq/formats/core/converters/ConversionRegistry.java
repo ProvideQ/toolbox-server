@@ -12,6 +12,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.Set;
 
 /**
@@ -373,20 +374,7 @@ public class ConversionRegistry {
         }
       }
 
-      for (var contextConverter : contextConverters) {
-        if (!contextConverter.getSource().equals(key.format())) {
-          continue;
-        }
-        var required = mergeContextType(key.contextType(), contextConverter.getContextClass());
-        if (required == null) {
-          // the path would require multiple different contexts: not applicable
-          continue;
-        }
-        var nextKey = new PathKey(contextConverter.getTarget(), required);
-        if (visited.add(nextKey)) {
-          queue.add(new PathEntry(nextKey, appendStep(entry.steps(), contextConverter)));
-        }
-      }
+      expandContextEdges(key, entry.steps(), visited, queue);
     }
 
     // BFS discovers states in non-decreasing length per state, but a target's list
@@ -395,6 +383,29 @@ public class ConversionRegistry {
       list.sort(Comparator.comparingInt(path -> path.steps().size()));
     }
     paths.put(source, pathMap);
+  }
+
+  /**
+   * Expands the context converters leaving the given BFS state: context edges add their
+   * own context requirement to the path. Paths that would require multiple different
+   * contexts are pruned, as they cannot be applied with a single context object.
+   */
+  private void expandContextEdges(
+      PathKey key,
+      List<Object> steps,
+      Set<PathKey> visited,
+      Queue<PathEntry> queue) {
+    for (var contextConverter : contextConverters) {
+      if (contextConverter.getSource().equals(key.format())) {
+        var required = mergeContextType(key.contextType(), contextConverter.getContextClass());
+        if (required != null) {
+          var nextKey = new PathKey(contextConverter.getTarget(), required);
+          if (visited.add(nextKey)) {
+            queue.add(new PathEntry(nextKey, appendStep(steps, contextConverter)));
+          }
+        }
+      }
+    }
   }
 
   /**
