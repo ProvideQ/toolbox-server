@@ -5,7 +5,7 @@ import edu.kit.provideq.formats.core.FormattedValue;
 import edu.kit.provideq.formats.core.families.FormatFamily;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 /**
  * A solution holds all information concerning a specific problem-solving process triggered by a
@@ -66,7 +66,7 @@ public class Solution<OutT extends FormatFamily> {
 
   public static <S extends FormatFamily, T extends FormatFamily> Solution<T> from(
       Solution<S> source,
-      Function<FormattedValue<?>, FormattedValue<?>> mapper) {
+      UnaryOperator<FormattedValue<?>> mapper) {
     var result = new Solution<T>();
     result.solverName = source.solverName;
     result.status = source.status;
