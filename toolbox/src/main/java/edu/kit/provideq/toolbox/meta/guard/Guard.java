@@ -87,8 +87,11 @@ public final class Guard {
       return attempt.get().map(result -> complete(solution, result, resultFormatter));
     }
 
-    return retry(solution, problem, guard, configuration.retries(), attempt, resultFormatter,
-        0, new StringBuilder());
+    return retry(
+        new RetryContext<>(solution, problem, guard, configuration.retries(), attempt,
+            resultFormatter),
+        0,
+        new StringBuilder());
   }
 
   private static <ResultT, OutT extends FormatFamily> Solution<OutT> complete(
@@ -107,43 +110,51 @@ public final class Guard {
     return solution;
   }
 
-  private static <ProblemT, ResultT, OutT extends FormatFamily> Mono<Solution<OutT>> retry(
+  /**
+   * The stable inputs of a guarded retry loop: everything that stays the same across
+   * retry attempts.
+   */
+  private record RetryContext<ProblemT, ResultT, OutT extends FormatFamily>(
       Solution<OutT> solution,
       ProblemT problem,
       SolutionGuard<ProblemT, ResultT> guard,
       int retries,
       Supplier<Mono<Attempt<ResultT>>> attempt,
-      Function<ResultT, FormattedValue<?>> resultFormatter,
+      Function<ResultT, FormattedValue<?>> resultFormatter
+  ) {
+  }
+
+  private static <ProblemT, ResultT, OutT extends FormatFamily> Mono<Solution<OutT>> retry(
+      RetryContext<ProblemT, ResultT, OutT> context,
       int attemptIndex,
       StringBuilder rejections
   ) {
-    return attempt.get().flatMap(result -> {
+    return context.attempt().get().flatMap(result -> {
       Optional<String> violation = result.findFailure()
-          .or(() -> guard.findViolation(problem, result.result()));
+          .or(() -> context.guard().findViolation(context.problem(), result.result()));
 
       if (violation.isEmpty()) {
-        solution.setSolutionData(resultFormatter.apply(result.result()));
+        context.solution().setSolutionData(context.resultFormatter().apply(result.result()));
         if (!rejections.isEmpty()) {
-          solution.setDebugData(rejections.toString());
+          context.solution().setDebugData(rejections.toString());
         }
-        solution.complete();
-        return Mono.just(solution);
+        context.solution().complete();
+        return Mono.just(context.solution());
       }
 
       result.sources().forEach(source -> source.rejectByGuard(violation.get()));
       rejections.append("Guard rejected attempt ").append(attemptIndex + 1).append(": ")
           .append(violation.get()).append('\n');
 
-      if (attemptIndex >= retries) {
+      if (attemptIndex >= context.retries()) {
         rejections.append("No valid solution found after ").append(attemptIndex + 1)
             .append(" attempt(s).");
-        solution.setDebugData(rejections.toString());
-        solution.abort();
-        return Mono.just(solution);
+        context.solution().setDebugData(rejections.toString());
+        context.solution().abort();
+        return Mono.just(context.solution());
       }
 
-      return retry(solution, problem, guard, retries, attempt, resultFormatter,
-          attemptIndex + 1, rejections);
+      return retry(context, attemptIndex + 1, rejections);
     });
   }
 }
