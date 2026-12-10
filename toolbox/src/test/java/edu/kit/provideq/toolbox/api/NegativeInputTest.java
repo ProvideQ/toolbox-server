@@ -2,6 +2,7 @@ package edu.kit.provideq.toolbox.api;
 
 import static edu.kit.provideq.toolbox.solvers.knapsack.KnapsackConfiguration.KNAPSACK;
 import static edu.kit.provideq.toolbox.solvers.sat.SatConfiguration.SAT;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 
@@ -103,13 +104,34 @@ class NegativeInputTest {
   }
 
   @Test
-  void rejectsMissingInputFormat() {
+  void infersMissingInputFormat() {
     var problemDtoMock = Mockito.mock(ProblemDto.class);
     Mockito.when(problemDtoMock.getInput()).thenReturn("(a and b) or c");
-    Mockito.when(problemDtoMock.getState()).thenReturn(ProblemState.SOLVING);
+    // no state: the problem is only created, not solved (no solver is configured)
+
+    var problem = client.post()
+        .uri("/problems/" + SAT.getId())
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue(problemDtoMock)
+        .exchange()
+        .expectStatus().isOk()
+        .expectBody(ProblemDto.class)
+        .returnResult()
+        .getResponseBody();
+
+    assertNotNull(problem);
+    // "(a and b) or c" only parses as a logical expression, so the inferred format
+    // must be the logical-expression format regardless of family format order
+    assertEquals("logical-expression", problem.getInputFormat());
+  }
+
+  @Test
+  void rejectsMissingInputFormatForUnparseableInput() {
+    var problemDtoMock = Mockito.mock(ProblemDto.class);
+    Mockito.when(problemDtoMock.getInput()).thenReturn("this is not a knapsack instance !!!");
 
     client.post()
-        .uri("/problems/" + SAT.getId())
+        .uri("/problems/" + KNAPSACK.getId())
         .contentType(MediaType.APPLICATION_JSON)
         .bodyValue(problemDtoMock)
         .exchange()
