@@ -127,7 +127,11 @@ public class Solution<OutT extends FormatFamily> {
 
   /**
    * Returns the solution data, or null if the solver has not set any.
+   *
+   * <p>The wildcard is intentional: solution data may be expressed in any format, so
+   * the value's representation type is existential here.
    */
+  @SuppressWarnings("java:S1452")
   public FormattedValue<?> getSolutionData() {
     return this.solutionData;
   }
