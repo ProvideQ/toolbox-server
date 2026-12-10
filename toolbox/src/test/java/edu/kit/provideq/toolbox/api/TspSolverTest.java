@@ -3,6 +3,7 @@ package edu.kit.provideq.toolbox.api;
 import static edu.kit.provideq.toolbox.solvers.qubo.QuboConfiguration.QUBO;
 import static edu.kit.provideq.toolbox.solvers.tsp.TspConfiguration.TSP;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.kit.provideq.formats.core.FormattedValue;
@@ -101,10 +102,9 @@ class TspSolverTest {
         break;
       }
     }
-    assertTrue(problem != null);
+    assertNotNull(problem);
 
-    var problemDto = ApiTestHelper.createProblem(client, quboTspSolver, problem, TSP);
-    assertEquals(ProblemState.SOLVING, problemDto.getState(), problemDto.toString());
+    var problemDto = ApiTestHelper.createProblem(client, quboTspSolver, problem, TSP);    assertEquals(ProblemState.SOLVING, problemDto.getState(), problemDto.toString());
     problemDto = ApiTestHelper.waitForSubProblems(30, client, problemDto, TSP);
 
     //Set a QUBO solver:

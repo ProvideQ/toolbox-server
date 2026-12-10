@@ -224,7 +224,7 @@ class VrpSolverTest {
         break;
       }
     }
-    assertTrue(problem != null);
+    assertNotNull(problem);
 
     var problemDto = ApiTestHelper.createProblem(client, abstractClusterer, problem, VRP);
     assertEquals(ProblemState.SOLVING, problemDto.getState(), problemDto.toString());
