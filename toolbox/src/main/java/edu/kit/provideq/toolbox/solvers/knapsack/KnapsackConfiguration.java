@@ -56,7 +56,7 @@ public class KnapsackConfiguration {
     int currentWeight = 0;
     for (var item : items) {
       if (currentWeight + item.weight() <= capacity) {
-        bound += item.value();
+        bound += (float) item.value();
         currentWeight += item.weight();
       } else {
         var fraction = (capacity - currentWeight) / (float) item.weight();
