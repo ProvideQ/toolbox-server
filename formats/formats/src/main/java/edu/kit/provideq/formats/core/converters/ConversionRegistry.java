@@ -240,8 +240,9 @@ public class ConversionRegistry {
    * Returns all registered converters leaving the given format.
    */
   public List<Converter<?, ?>> getOutgoing(Format<?> format) {
-    var converters = outgoing.get(format);
-    return converters == null ? List.of() : Collections.unmodifiableList(converters);
+    var outgoingConverters = outgoing.get(format);
+    return outgoingConverters == null
+        ? List.of() : Collections.unmodifiableList(outgoingConverters);
   }
 
   /**
