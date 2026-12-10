@@ -6,6 +6,7 @@ import static org.springframework.web.reactive.function.server.RequestPredicates
 import static org.springframework.web.reactive.function.server.ServerResponse.ok;
 
 import com.google.common.collect.Streams;
+import edu.kit.provideq.formats.core.Document;
 import edu.kit.provideq.formats.core.Format;
 import edu.kit.provideq.formats.core.FormattedValue;
 import edu.kit.provideq.formats.core.converters.ConversionRegistry;
@@ -210,14 +211,7 @@ public class ProblemRouter {
     if (patch.getInputFormat() == null) {
       inputFormat = conversionRegistry.getFormats(type.getInputFamily())
               .stream()
-              .filter(format -> {
-                try {
-                  format.parse(patch.getInput());
-                  return true;
-                } catch (ParseException _) {
-                  return false;
-                }
-              })
+              .filter(format -> canParse(format, patch.getInput()))
               .findFirst()
               .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
                   "The input format must be declared for problem input!"));
@@ -242,6 +236,26 @@ public class ProblemRouter {
     } catch (ParseException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "Could not parse input as %s: %s".formatted(patch.getInputFormat(), e.getMessage()));
+    }
+  }
+
+  /**
+   * Returns whether the given input can be parsed in the given format.
+   *
+   * <p>Document formats parse lazily: their {@link Format#parse(String)} only wraps the
+   * input, and the structured parse happens on {@link Document#parse()}. The lazy parse
+   * is forced here so that format inference does not accept arbitrary input as a
+   * document format.
+   */
+  private static boolean canParse(Format<?> format, String input) {
+    try {
+      var parsed = format.parse(input);
+      if (parsed instanceof Document<?> document) {
+        document.parse();
+      }
+      return true;
+    } catch (ParseException _) {
+      return false;
     }
   }
 
