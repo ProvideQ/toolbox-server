@@ -25,7 +25,12 @@ public interface FormatFamily {
   /**
    * Returns the canonical (primary) format of this family, e.g. the DIMACS CNF format
    * for the SAT family.
+   *
+   * <p>The wildcard is intentional: a family groups heterogeneous formats, so the
+   * canonical format's representation type cannot be expressed without an existential
+   * type parameter.
    */
+  @SuppressWarnings("java:S1452")
   Format<?> getCanonicalFormat();
 
   /**

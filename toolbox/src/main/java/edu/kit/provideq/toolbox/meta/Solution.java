@@ -160,8 +160,12 @@ public class Solution<OutT extends FormatFamily> {
   /**
    * Sets the solution data as a formatted value.
    *
+   * <p>The wildcard is intentional: solution data may be expressed in any format, so
+   * the value's representation type is existential here.
+   *
    * @param solutionData the formatted solution data
    */
+  @SuppressWarnings("java:S1452")
   public void setSolutionData(FormattedValue<?> solutionData) {
     this.solutionData = solutionData;
   }
