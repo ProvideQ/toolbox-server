@@ -214,7 +214,7 @@ public class ProblemRouter {
                 try {
                   format.parse(patch.getInput());
                   return true;
-                } catch (ParseException e) {
+                } catch (ParseException _) {
                   return false;
                 }
               })
