@@ -2,7 +2,7 @@
 [project]
 name = "toolbox-solvers-dwave-qubo"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.13"
 dependencies = [
     "dwave-ocean-sdk==9.3.0",
     "gurobipy==13.0.2",

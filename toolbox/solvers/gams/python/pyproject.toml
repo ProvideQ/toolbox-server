@@ -3,7 +3,7 @@
 [project]
 name = "toolbox-solvers-gams-python"
 version = "0.1.0"
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.13"
 dependencies = [
     "networkx",
     "gamspy==1.23.1",
