@@ -74,9 +74,9 @@ class FormatFamilyRegistryTest {
   void duplicateFamilyNameThrows() {
     var registry = new ConversionRegistry();
     registry.registerFormat(new TestFamily("family", FORMAT_A, Set.of(FORMAT_A)));
+    var duplicate = new TestFamily("family", FORMAT_B, Set.of(FORMAT_B));
 
-    assertThrows(IllegalStateException.class,
-        () -> registry.registerFormat(new TestFamily("family", FORMAT_B, Set.of(FORMAT_B))));
+    assertThrows(IllegalStateException.class, () -> registry.registerFormat(duplicate));
   }
 
   @Test

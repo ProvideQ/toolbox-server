@@ -88,8 +88,9 @@ class SolverExceptionHandlingTest {
     var conversionService = new ConversionService(registry);
 
     var solver = new ThrowingSolver();
-    var exception = assertThrows(ConversionException.class, () -> solver.convert(
-        FormattedValue.of("value", FORMAT_A), FORMAT_B, conversionService));
+    var input = FormattedValue.of("value", FORMAT_A);
+    var exception = assertThrows(ConversionException.class,
+        () -> solver.convert(input, FORMAT_B, conversionService));
 
     assertEquals("Could not convert input from a to b: conversion failed",
         exception.getMessage());
