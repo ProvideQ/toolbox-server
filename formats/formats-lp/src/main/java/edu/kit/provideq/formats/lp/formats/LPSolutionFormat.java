@@ -32,11 +32,12 @@ import java.util.regex.Pattern;
 @SuppressWarnings("AbbreviationAsWordInName")
 public record LPSolutionFormat() implements Format<String> {
   /**
-   * Pattern of a single assignment line: {@code <variable> <value>} or {@code <variable>=<value>}.
+   * Pattern of a single assignment line: a variable name followed by a value token,
+   * separated by {@code =} or whitespace. The value token is validated numerically
+   * afterwards (see {@link #parseAssignments}).
    */
   private static final Pattern ASSIGNMENT_LINE =
-      Pattern.compile("\\s*([A-Za-z_]\\w*)\\s*[= ]\\s*([-+]?(?:\\d+\\.?\\d*|\\.\\d+)"
-          + "(?:[eE][-+]?\\d+)?)\\s*");
+      Pattern.compile("\\s*([A-Za-z_]\\w*)\\s*[= ]\\s*(\\S+)\\s*");
 
   /**
    * Singleton instance of the LP solution format.
@@ -103,9 +104,19 @@ public record LPSolutionFormat() implements Format<String> {
             + "(expected \"<variable> <value>\" or \"<variable>=<value>\")")
             .formatted(line, trimmed));
       }
-      assignments.put(matcher.group(1), Double.parseDouble(matcher.group(2)));
+      assignments.put(matcher.group(1), parseValue(matcher.group(2), line, trimmed));
     }
     return assignments;
+  }
+
+  private static double parseValue(String value, int line, String trimmedLine)
+      throws ParseException {
+    try {
+      return Double.parseDouble(value);
+    } catch (NumberFormatException e) {
+      throw new ParseException(
+          "Invalid LP solution value in line %d: \"%s\"".formatted(line, trimmedLine), e);
+    }
   }
 
   @Override
