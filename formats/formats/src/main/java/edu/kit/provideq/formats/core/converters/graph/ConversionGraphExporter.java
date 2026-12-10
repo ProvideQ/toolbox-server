@@ -251,7 +251,7 @@ public class ConversionGraphExporter {
   }
 
   private String sanitizeId(String name) {
-    var sanitized = name.replaceAll("[^A-Za-z0-9_]", "_");
+    var sanitized = name.replaceAll("\\W", "_");
     if (sanitized.isEmpty() || Character.isDigit(sanitized.charAt(0))) {
       sanitized = "f_" + sanitized;
     }
