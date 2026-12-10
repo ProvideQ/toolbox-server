@@ -58,7 +58,7 @@ public final class LpSolutionToPositionalBitsConverter
     var bits = new StringBuilder();
     for (var variable : variables) {
       var value = assignments.getOrDefault(variable, 0.0);
-      bits.append(value != 0 ? "1" : "0").append(' ');
+      bits.append(value == 0 ? "0" : "1").append(' ');
     }
     return bits.toString().trim();
   }
