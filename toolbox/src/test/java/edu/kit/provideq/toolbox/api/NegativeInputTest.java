@@ -42,6 +42,9 @@ class NegativeInputTest {
    * parses lazily, so the problem is accepted but the solution must end up failed or invalid.
    */
   @Test
+  // Polling with Thread.sleep is intentional: the test waits for asynchronous server-side
+  // solving to progress; replacing it would require a new test dependency (e.g. Awaitility).
+  @SuppressWarnings("java:S2925")
   void failsOnUnparseableInput() throws Exception {
     var problemDtoMock = Mockito.mock(ProblemDto.class);
     Mockito.when(problemDtoMock.getSolverId()).thenReturn("PythonKnapsackSolver");

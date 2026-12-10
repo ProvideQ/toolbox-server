@@ -174,7 +174,10 @@ public class ApiTestHelper {
    * @param problemType the problem's type
    * @return the refreshed problem with all sub-problem ids assigned
    */
-  @SuppressWarnings("BusyWait")
+  // Polling with Thread.sleep is intentional here: the test helper waits for asynchronous
+  // server-side solving to progress; replacing it would require a new test dependency
+  // (e.g. Awaitility) for no practical gain.
+  @SuppressWarnings({"BusyWait", "java:S2925"})
   public static ProblemDto waitForSubProblems(
       long seconds,
       WebTestClient client,
@@ -234,7 +237,10 @@ public class ApiTestHelper {
     return problem;
   }
 
-  @SuppressWarnings("BusyWait")
+  // Polling with Thread.sleep is intentional here: the test helper waits for asynchronous
+  // server-side solving to progress; replacing it would require a new test dependency
+  // (e.g. Awaitility) for no practical gain.
+  @SuppressWarnings({"BusyWait", "java:S2925"})
   public static ProblemDto trySolveFor(
       long seconds,
       WebTestClient client,
