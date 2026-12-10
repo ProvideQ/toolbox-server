@@ -192,7 +192,7 @@ public class ApiTestHelper {
 
       try {
         Thread.sleep(500);
-      } catch (InterruptedException ignored) {
+      } catch (InterruptedException _) {
         // Ignore
       }
 
@@ -301,7 +301,7 @@ public class ApiTestHelper {
 
       try {
         Thread.sleep(waitMilliseconds);
-      } catch (InterruptedException ignored) {
+      } catch (InterruptedException _) {
         // Ignore
       }
 

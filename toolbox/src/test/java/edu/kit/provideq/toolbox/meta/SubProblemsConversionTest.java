@@ -268,7 +268,7 @@ class SubProblemsConversionTest {
       this.receivedFormat = input.getFormat();
       try {
         this.pulledF2 = input.as(FORMAT_F2, conversionService);
-      } catch (IllegalStateException e) {
+      } catch (IllegalStateException _) {
         this.pulledF2 = "no-conversion-service";
       } catch (Exception e) {
         this.pulledF2 = "error: " + e.getMessage();

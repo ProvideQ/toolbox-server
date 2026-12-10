@@ -76,7 +76,7 @@ public class ResourceProvider {
             .map(file -> {
               try {
                 return readResourceString(examplesDirectoryPath + "/" + file);
-              } catch (Exception e) {
+              } catch (Exception _) {
                 return null;
               }
             })

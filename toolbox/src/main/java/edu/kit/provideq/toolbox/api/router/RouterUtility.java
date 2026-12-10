@@ -19,7 +19,7 @@ public class RouterUtility {
     UUID uuid;
     try {
       uuid = UUID.fromString(id);
-    } catch (IllegalArgumentException e) {
+    } catch (IllegalArgumentException _) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid problem ID");
     }
 

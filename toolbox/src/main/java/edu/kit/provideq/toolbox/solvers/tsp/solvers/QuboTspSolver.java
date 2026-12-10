@@ -110,7 +110,7 @@ public class QuboTspSolver extends TspSolver {
       problemDirectoryPath = resourceProvider
           .getProblemDirectory(getProblemType(), solutionObject.getId())
           .getAbsolutePath();
-    } catch (IOException e) {
+    } catch (IOException _) {
       solutionObject.setDebugData("Failed to retrieve problem directory.");
       solutionObject.abort();
     }
@@ -214,7 +214,7 @@ public class QuboTspSolver extends TspSolver {
 
           try {
             Files.writeString(quboSolutionFilePath, positionalSolution);
-          } catch (IOException e) {
+          } catch (IOException _) {
             return Guard.Attempt.failed(
                 "Failed to write qubo solution file with path: " + quboSolutionFilePath,
                 quboSolution);

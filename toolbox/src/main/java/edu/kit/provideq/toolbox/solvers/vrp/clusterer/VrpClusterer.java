@@ -95,7 +95,7 @@ public abstract class VrpClusterer implements ProblemSolver<VrpFamily, VrpSoluti
       problemDirectoryPath =
           resourceProvider.getProblemDirectory(getProblemType(), solution.getId())
               .getAbsolutePath();
-    } catch (IOException e) {
+    } catch (IOException _) {
       solution.setDebugData("Failed to retrieve problem directory.");
       solution.fail();
       return solution;
@@ -121,7 +121,7 @@ public abstract class VrpClusterer implements ProblemSolver<VrpFamily, VrpSoluti
       var clusterSolution = entry.getValue();
       try {
         Files.writeString(solutionFilePath, clusterSolution.getSolutionDataAsText());
-      } catch (IOException e) {
+      } catch (IOException _) {
         solution.setDebugData("Failed to write solution file. Path: " + solutionFilePath);
         solution.fail();
         return solution;
