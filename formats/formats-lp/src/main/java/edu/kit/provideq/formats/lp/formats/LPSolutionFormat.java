@@ -35,9 +35,14 @@ public record LPSolutionFormat() implements Format<String> {
    * Pattern of a single assignment line: a variable name followed by a value token,
    * separated by {@code =} or whitespace. The value token is validated numerically
    * afterwards (see {@link #parseAssignments}).
+   *
+   * <p>Lines are trimmed before matching, so no leading/trailing whitespace is matched.
+   * The separator is wrapped in an atomic group: without it, the whitespace quantifiers
+   * can trade characters with each other and with {@code [= ]}, which leads to
+   * super-linear backtracking on non-matching input.
    */
   private static final Pattern ASSIGNMENT_LINE =
-      Pattern.compile("\\s*([A-Za-z_]\\w*)\\s*[= ]\\s*(\\S+)\\s*");
+      Pattern.compile("([A-Za-z_]\\w*)(?>\\s*[= ]\\s*)(\\S+)");
 
   /**
    * Singleton instance of the LP solution format.
