@@ -78,20 +78,21 @@ public class VrpToTsplibConverter implements Converter<String, String> {
     for (var line : value.lines().toList()) {
       var upper = line.toUpperCase(Locale.ROOT);
 
+      var skip = false;
       if (upper.startsWith("DEMAND_SECTION")) {
         inDemandSection = true;
-        continue;
-      }
-      if (inDemandSection) {
+        skip = true;
+      } else if (inDemandSection) {
         // The demand block ends where the next section (or EOF) begins
         if (upper.contains(SECTION_SUFFIX) || upper.startsWith("EOF")) {
           inDemandSection = false;
         } else {
-          continue;
+          skip = true;
         }
       }
+      skip |= upper.startsWith("CAPACITY");
 
-      if (upper.startsWith("CAPACITY")) {
+      if (skip) {
         continue;
       }
 
