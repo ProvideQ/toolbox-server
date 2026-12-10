@@ -33,14 +33,14 @@ public final class CnfToLogicalExpressionConverter {
     for (var clause : cnf.getOrClauses()) {
       var literals = new StringJoiner(" or ");
       for (var variable : clause) {
-        literals.add(literalToString(cnf, variable));
+        literals.add(literalToString(variable));
       }
       formula.add("(" + literals + ")");
     }
     return formula.toString();
   }
 
-  private static String literalToString(DimacsCnf cnf, Variable variable) {
+  private static String literalToString(Variable variable) {
     var name = variable.name() != null ? variable.name() : String.valueOf(variable.number());
 
     return variable.isNegated() ? "not " + name : name;
