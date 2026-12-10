@@ -104,7 +104,8 @@ class TspSolverTest {
     }
     assertNotNull(problem);
 
-    var problemDto = ApiTestHelper.createProblem(client, quboTspSolver, problem, TSP);    assertEquals(ProblemState.SOLVING, problemDto.getState(), problemDto.toString());
+    var problemDto = ApiTestHelper.createProblem(client, quboTspSolver, problem, TSP);
+    assertEquals(ProblemState.SOLVING, problemDto.getState(), problemDto.toString());
     problemDto = ApiTestHelper.waitForSubProblems(30, client, problemDto, TSP);
 
     //Set a QUBO solver:
