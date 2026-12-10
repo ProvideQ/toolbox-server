@@ -55,19 +55,25 @@ public final class SolutionCountFormat implements Format<SolutionCount> {
 
   @Override
   public SolutionCount parse(Reader reader) throws ParseException {
+    String text;
     try {
-      var text = FormatReader.readAll(reader).trim();
-      if (!text.startsWith(PREFIX)) {
-        throw new ParseException(
-            "Solution count must start with '" + PREFIX + "', but was: " + text);
-      }
-      try {
-        return new SolutionCount(Long.parseLong(text.substring(PREFIX.length()).trim()));
-      } catch (NumberFormatException e) {
-        throw new ParseException("Invalid solution count: " + text, e);
-      }
+      text = FormatReader.readAll(reader).trim();
     } catch (IOException e) {
       throw new ParseException("Could not read solution count", e);
+    }
+
+    if (!text.startsWith(PREFIX)) {
+      throw new ParseException(
+          "Solution count must start with '" + PREFIX + "', but was: " + text);
+    }
+    return parseCount(text);
+  }
+
+  private static SolutionCount parseCount(String text) throws ParseException {
+    try {
+      return new SolutionCount(Long.parseLong(text.substring(PREFIX.length()).trim()));
+    } catch (NumberFormatException e) {
+      throw new ParseException("Invalid solution count: " + text, e);
     }
   }
 
