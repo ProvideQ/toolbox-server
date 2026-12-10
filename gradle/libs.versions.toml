@@ -1,0 +1,25 @@
+# Central dependency & plugin version catalog.
+# Reference from build scripts as libs.<accessor>, e.g. libs.junit.jupiter
+[versions]
+springBoot = "4.1.0"
+springDependencyManagement = "1.1.7"
+springdoc = "3.0.3"
+jbool = "1.24"
+junit = "5.12.2"
+mockito = "5.+"
+
+[libraries]
+spring-boot-starter-webflux = { module = "org.springframework.boot:spring-boot-starter-webflux" }
+spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+spring-boot-webtestclient = { module = "org.springframework.boot:spring-boot-webtestclient" }
+spring-boot-devtools = { module = "org.springframework.boot:spring-boot-devtools" }
+springdoc-openapi-starter-webflux-ui = { module = "org.springdoc:springdoc-openapi-starter-webflux-ui", version.ref = "springdoc" }
+jbool-expressions = { module = "com.bpodgursky:jbool_expressions", version.ref = "jbool" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
+spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "springDependencyManagement" }

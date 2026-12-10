@@ -1,2 +1,38 @@
 // Root project: aggregates the toolbox server and the format library modules.
-// Each module configures itself, see toolbox/build.gradle and formats/*/build.gradle.
+// Shared configuration for all modules lives here - module-specific settings and
+// dependencies are in toolbox/build.gradle and formats/*/build.gradle.
+
+subprojects {
+    apply plugin: 'java-library'
+    apply plugin: 'checkstyle'
+
+    group = 'edu.kit.provideq.formats'
+    version = '0.1.0'
+
+    java {
+        sourceCompatibility = JavaVersion.VERSION_25
+        targetCompatibility = JavaVersion.VERSION_25
+    }
+
+    repositories {
+        mavenCentral()
+        maven { url = 'https://jitpack.io' }
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        // treat "unchecked" warnings as errors
+        options.compilerArgs << '-Xlint:unchecked'
+        options.compilerArgs << '-Xlint:deprecation'
+        options.compilerArgs << '-Werror'
+    }
+
+    tasks.named('test') {
+        useJUnitPlatform()
+    }
+
+    checkstyle {
+        toolVersion = '10.12.0'
+        configDirectory = rootProject.file('config/checkstyle')
+        configFile = rootProject.file('config/checkstyle/checkstyle.xml')
+    }
+}
