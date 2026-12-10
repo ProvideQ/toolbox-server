@@ -31,10 +31,6 @@ public class Solution<OutT extends FormatFamily> {
     this.id = UUID.randomUUID();
   }
 
-  private Solution(UUID id) {
-    this.id = id;
-  }
-
   public <I extends FormatFamily> Solution(ProblemSolver<I, OutT> problemSolver) {
     this.id = UUID.randomUUID();
     this.solverName = problemSolver.getName();
