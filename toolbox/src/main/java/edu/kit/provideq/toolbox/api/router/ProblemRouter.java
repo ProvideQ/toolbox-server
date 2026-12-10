@@ -6,6 +6,7 @@ import static org.springframework.web.reactive.function.server.RequestPredicates
 import static org.springframework.web.reactive.function.server.ServerResponse.ok;
 
 import com.google.common.collect.Streams;
+import edu.kit.provideq.formats.core.Format;
 import edu.kit.provideq.formats.core.FormattedValue;
 import edu.kit.provideq.formats.core.converters.ConversionRegistry;
 import edu.kit.provideq.formats.core.converters.ConversionService;
@@ -205,26 +206,39 @@ public class ProblemRouter {
    */
   private <InT extends FormatFamily, OutT extends FormatFamily> FormattedValue<?>
       parseSubmittedInput(ProblemType<InT, OutT> type, ProblemDto patch) {
+    Format<?> inputFormat;
     if (patch.getInputFormat() == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-          "The input format must be declared for problem input!");
+      inputFormat = conversionRegistry.getFormats(type.getInputFamily())
+              .stream()
+              .filter(format -> {
+                try {
+                  format.parse(patch.getInput());
+                  return true;
+                } catch (ParseException e) {
+                  return false;
+                }
+              })
+              .findFirst()
+              .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                  "The input format must be declared for problem input!"));
+    } else {
+      inputFormat = conversionRegistry.getFormat(patch.getInputFormat());
     }
 
-    var format = conversionRegistry.getFormat(patch.getInputFormat());
-    if (format == null) {
+    if (inputFormat == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "Unknown input format: %s".formatted(patch.getInputFormat()));
     }
 
     var familyFormats = conversionRegistry.getFormats(type.getInputFamily());
-    if (!familyFormats.contains(format)) {
+    if (!familyFormats.contains(inputFormat)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "Format %s is not a member of the input family of problem type %s"
               .formatted(patch.getInputFormat(), type.getId()));
     }
 
     try {
-      return FormattedValue.parse(patch.getInput(), format);
+      return FormattedValue.parse(patch.getInput(), inputFormat);
     } catch (ParseException e) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "Could not parse input as %s: %s".formatted(patch.getInputFormat(), e.getMessage()));
