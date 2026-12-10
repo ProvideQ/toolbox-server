@@ -4,7 +4,6 @@ import static edu.kit.provideq.toolbox.solvers.qubo.QuboConfiguration.QUBO;
 import static edu.kit.provideq.toolbox.solvers.tsp.TspConfiguration.TSP;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.kit.provideq.formats.core.FormattedValue;
 import edu.kit.provideq.formats.core.converters.ConversionRegistry;
