@@ -1,5 +1,6 @@
 import os
 import platform
+import shutil
 import subprocess
 import sys
 
@@ -24,6 +25,24 @@ base_dirs = [
 # if none is installed.
 env = os.environ.copy()
 env.setdefault('UV_PYTHON_DOWNLOADS', 'automatic')
+
+
+def remove_venv(venv_path):
+    """Removes a venv directory.
+
+    On Windows, venvs may contain junctions/symlinks (e.g. ``lib64``) that
+    ``shutil.rmtree`` and uv's own venv replacement fail to delete "Access is denied"
+    ``rmdir /s /q`` removes the links themselves.
+    """
+    if not os.path.exists(venv_path):
+        return
+    if platform.system() == 'Windows':
+        subprocess.run(
+            ['cmd', '/c', 'rmdir', '/s', '/q', os.path.abspath(venv_path)],
+            check=True,
+        )
+    else:
+        shutil.rmtree(venv_path)
 
 
 def get_gamspy_license():
@@ -107,8 +126,17 @@ for base_dir in base_dirs:
                     try:
                         venv_path = os.path.join(app_dir, 'venv', venv_name)
                         env['UV_PROJECT_ENVIRONMENT'] = os.path.abspath(venv_path)
-                        subprocess.run(['uv', 'sync', '--project', solver_dir],
-                                       check=True, env=env)
+                        try:
+                            subprocess.run(['uv', 'sync', '--project', solver_dir],
+                                           check=True, env=env)
+                        except subprocess.CalledProcessError:
+                            # A stale venv (e.g. containing junctions/symlinks) can make
+                            # uv's own venv replacement fail; remove it and retry once.
+                            print(f"Retrying with a fresh virtual environment '{venv_name}'...",
+                                  flush=True)
+                            remove_venv(venv_path)
+                            subprocess.run(['uv', 'sync', '--project', solver_dir],
+                                           check=True, env=env)
                         pyvenv_cfg = os.path.join(venv_path, 'pyvenv.cfg')
                         with open(pyvenv_cfg) as f:
                             version = next((line.split('=', 1)[1].strip() for line in f
