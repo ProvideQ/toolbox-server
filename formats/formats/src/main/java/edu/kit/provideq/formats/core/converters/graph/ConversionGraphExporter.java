@@ -21,7 +21,12 @@ import java.util.TreeSet;
  *
  * <p>The Mermaid output can be embedded in Markdown files and is rendered by
  * GitHub, GitLab and most IDE Markdown previews.
+ *
+ * <p>The output deliberately uses {@code '\n'} line separators instead of {@code %n} so
+ * that the generated diagrams are byte-identical across operating systems (the export
+ * tests compare the generated text); {@code %n} would emit {@code \r\n} on Windows.
  */
+@SuppressWarnings("java:S3457")
 public class ConversionGraphExporter {
   /**
    * Renders the registry's conversion graph as a Mermaid flowchart.
