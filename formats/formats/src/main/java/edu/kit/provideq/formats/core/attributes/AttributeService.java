@@ -20,6 +20,8 @@ import java.util.TreeMap;
  * nearest format that does define the reader.
  */
 public class AttributeService {
+  private static final String UNKNOWN_ATTRIBUTE_MSG = "Unknown attribute %s for format %s";
+
   private final ConversionRegistry registry;
   private final ConversionService conversionService;
 
@@ -43,7 +45,7 @@ public class AttributeService {
     var found = findReader(format, attribute);
     if (found == null) {
       throw new AttributeNotFoundException(
-          "Unknown attribute %s for format %s".formatted(attribute, format));
+          UNKNOWN_ATTRIBUTE_MSG.formatted(attribute, format));
     }
 
     Object attributeValue;
@@ -88,7 +90,7 @@ public class AttributeService {
     var foundReader = findReader(format, attribute);
     if (foundReader == null) {
       throw new AttributeNotFoundException(
-          "Unknown attribute %s for format %s".formatted(attribute, format));
+          UNKNOWN_ATTRIBUTE_MSG.formatted(attribute, format));
     }
 
     if (foundReader.reader().hasLazyReader()) {
@@ -121,7 +123,7 @@ public class AttributeService {
     var found = findReader(format, attribute);
     if (found == null) {
       throw new AttributeNotFoundException(
-          "Unknown attribute %s for format %s".formatted(attribute, format));
+          UNKNOWN_ATTRIBUTE_MSG.formatted(attribute, format));
     }
 
     Object attributeValue;
