@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import edu.kit.provideq.formats.core.attributes.AttributeService;
-import edu.kit.provideq.formats.core.converters.ConversionService;
 import org.junit.jupiter.api.Test;
 
 /**
