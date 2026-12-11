@@ -1,8 +1,11 @@
 package edu.kit.provideq.toolbox.meta;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import edu.kit.provideq.formats.core.Format;
 import edu.kit.provideq.formats.core.FormattedValue;
 import edu.kit.provideq.formats.core.families.FormatFamily;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.UnaryOperator;
@@ -23,6 +26,12 @@ public class Solution<OutT extends FormatFamily> {
   private String solverName;
   private long executionMilliseconds;
   private String guardRejection;
+  /**
+   * The solver's anytime trace, one row per step, for solvers that record one. Kept out of the
+   * API; it is sent to the prediction service as feedback.
+   */
+  @JsonIgnore
+  private List<Map<String, Double>> trace = List.of();
 
   /**
    * Internal constructor, used for de-serialization.
@@ -74,6 +83,7 @@ public class Solution<OutT extends FormatFamily> {
     result.debugData = source.debugData;
     result.executionMilliseconds = source.executionMilliseconds;
     result.guardRejection = source.guardRejection;
+    result.trace = source.trace;
     result.solutionData = source.solutionData == null ? null : mapper.apply(source.solutionData);
     return result;
   }
@@ -204,6 +214,15 @@ public class Solution<OutT extends FormatFamily> {
 
   public void rejectByGuard(String reason) {
     this.guardRejection = reason;
+  }
+
+  @JsonIgnore
+  public List<Map<String, Double>> getTrace() {
+    return trace;
+  }
+
+  public void setTrace(List<Map<String, Double>> trace) {
+    this.trace = List.copyOf(trace);
   }
 
   @Override
