@@ -1,0 +1,6 @@
+dependencies {
+    api project(':formats:formats')
+
+    testImplementation libs.junit.jupiter
+    testRuntimeOnly libs.junit.platform.launcher
+}

@@ -1,0 +1,32 @@
+plugins {
+    alias(libs.plugins.spring.boot)
+    alias(libs.plugins.spring.dependency.management)
+}
+
+// overrides the defaults from the root build.gradle
+group = 'edu.kit.provideq'
+version = '0.5.0'
+
+dependencies {
+    implementation libs.spring.boot.starter.webflux
+    implementation libs.spring.boot.starter.validation
+    implementation libs.springdoc.openapi.starter.webflux.ui
+    implementation libs.jbool.expressions
+    implementation 'com.github.ProvideQ.jplex:input:703b4d0086'
+    implementation files('lib/de.ovgu.featureide.lib.fm-v3.9.1.jar', 'lib/uvl-parser.jar')
+    implementation project(':formats:formats-all')
+    testImplementation libs.spring.boot.starter.test
+    testImplementation libs.spring.boot.webtestclient
+    testImplementation libs.mockito.core
+    developmentOnly libs.spring.boot.devtools
+}
+
+jar {
+    // avoid creation of plain jar, spring boot will create a fat jar anyways
+    enabled = false
+}
+
+bootJar {
+    // keep the well-known artifact name also after the move into the toolbox/ module
+    archiveBaseName = 'toolbox-server'
+}

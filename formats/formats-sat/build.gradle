@@ -1,0 +1,8 @@
+dependencies {
+    api project(':formats:formats')
+
+    implementation libs.jbool.expressions
+
+    testImplementation libs.junit.jupiter
+    testRuntimeOnly libs.junit.platform.launcher
+}
