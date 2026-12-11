@@ -1,5 +1,6 @@
 package edu.kit.provideq.toolbox.api.router;
 
+import static org.springdoc.core.fn.builders.parameter.Builder.parameterBuilder;
 import static org.springdoc.webflux.core.fn.SpringdocRouteBuilder.route;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.web.reactive.function.server.RequestPredicates.accept;
@@ -19,6 +20,9 @@ import edu.kit.provideq.toolbox.meta.ProblemManager;
 import edu.kit.provideq.toolbox.meta.ProblemManagerProvider;
 import edu.kit.provideq.toolbox.meta.ProblemState;
 import edu.kit.provideq.toolbox.meta.ProblemType;
+import edu.kit.provideq.toolbox.meta.Solution;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -55,6 +59,7 @@ public class ProblemRouter {
     return Streams.concat(
             managers.stream().map(this::defineCreateRoute),
             managers.stream().map(this::defineReadRoute),
+            managers.stream().map(this::defineTraceRoute),
             managers.stream().map(this::defineListRoute),
             managers.stream().map(this::defineUpdateRoute)
         )
@@ -83,6 +88,24 @@ public class ProblemRouter {
         accept(APPLICATION_JSON),
         req -> handleRead(manager, req),
         ops -> ProblemRouteDocumentation.configureReadDocs(manager, ops)
+    ).build();
+  }
+
+  /**
+   * Trace operation: GET /problems/TYPE/ID/trace.
+   */
+  private RouterFunction<ServerResponse> defineTraceRoute(ProblemManager<?, ?> manager) {
+    var type = manager.getType();
+    return route().GET(
+        getPathWithId(type) + "/trace",
+        accept(APPLICATION_JSON),
+        req -> handleTrace(manager, req),
+        ops -> ops
+            .operationId("%s/%s/trace".formatted(PROBLEMS_BASE_PATH, type.getId()))
+            .tag(type.getId())
+            .description("The solver's anytime trace of the problem's solution, one row per step;"
+                + " empty while solving or for solvers that record none.")
+            .parameter(parameterBuilder().in(ParameterIn.PATH).name(PROBLEM_ID_PARAM_NAME))
     ).build();
   }
 
@@ -143,6 +166,16 @@ public class ProblemRouter {
     var problem = RouterUtility.findProblemOrThrow(manager, problemId);
     var problemDto = ProblemDto.fromProblem(problem);
     return ok().body(Mono.just(problemDto), new ParameterizedTypeReference<>() {});
+  }
+
+  private <InT extends FormatFamily, OutT extends FormatFamily> Mono<ServerResponse> handleTrace(
+      ProblemManager<InT, OutT> manager,
+      ServerRequest req
+  ) {
+    var problemId = req.pathVariable(PROBLEM_ID_PARAM_NAME);
+    var problem = RouterUtility.findProblemOrThrow(manager, problemId);
+    var trace = problem.getSolution().map(Solution::getTrace).orElse(List.of());
+    return ok().bodyValue(trace);
   }
 
   private <InT extends FormatFamily, OutT extends FormatFamily> Mono<ServerResponse> handleList(
