@@ -1,44 +1,37 @@
 package edu.kit.provideq.toolbox.meta.setting;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.ObjectCodec;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonDeserializer;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import edu.kit.provideq.toolbox.meta.setting.basic.BooleanSetting;
 import edu.kit.provideq.toolbox.meta.setting.basic.DoubleSetting;
 import edu.kit.provideq.toolbox.meta.setting.basic.IntegerSetting;
 import edu.kit.provideq.toolbox.meta.setting.basic.SelectSetting;
 import edu.kit.provideq.toolbox.meta.setting.basic.TextSetting;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ValueDeserializer;
 
-public class SolverSettingDeserializer extends JsonDeserializer<SolverSetting> {
+public class SolverSettingDeserializer extends ValueDeserializer<SolverSetting> {
   @Override
-  public SolverSetting deserialize(JsonParser jsonParser,
-                                   DeserializationContext deserializationContext)
-      throws IOException {
-    ObjectCodec codec = jsonParser.getCodec();
-    JsonNode node = codec.readTree(jsonParser);
+  public SolverSetting deserialize(JsonParser jsonParser, DeserializationContext context) {
+    JsonNode node = context.readTree(jsonParser);
 
     // Get type
-    SolverSettingType type = SolverSettingType.valueOf(node.get("type").asText());
+    SolverSettingType type = SolverSettingType.valueOf(node.get("type").asString());
 
-    var name = node.get("name").asText();
-    var description = node.get("description").asText();
+    var name = node.get("name").asString();
+    var description = node.get("description").asString();
     var required = node.get("required").asBoolean();
 
-    var solver = getSolverSetting(type, name, description, node, codec);
+    var solver = getSolverSetting(type, name, description, node, context);
     solver.setRequired(required);
     return solver;
   }
 
   private static SolverSetting getSolverSetting(
-      SolverSettingType type, String name, String description, JsonNode node, ObjectCodec codec)
-      throws JsonProcessingException {
+      SolverSettingType type, String name, String description, JsonNode node,
+      DeserializationContext context) {
     // Create subclass based on the type
     switch (type) {
       case CHECKBOX -> {
@@ -78,23 +71,22 @@ public class SolverSettingDeserializer extends JsonDeserializer<SolverSetting> {
             value);
       }
       case SELECT -> {
-        ArrayNode optionsNode = (ArrayNode) node.get("options");
         List<String> options = new ArrayList<>();
-        for (JsonNode optionNode : optionsNode) {
-          options.add(codec.treeToValue(optionNode, Object.class).toString());
+        for (JsonNode optionNode : node.get("options")) {
+          options.add(context.readTreeAsValue(optionNode, Object.class).toString());
         }
         return new SelectSetting<>(
             name,
             description,
             options,
-            codec.treeToValue(node.get("selectedOption"), Object.class).toString(),
+            context.readTreeAsValue(node.get("selectedOption"), Object.class).toString(),
             Object::toString);
       }
       case TEXT -> {
         return new TextSetting(
             name,
             description,
-            node.get("text").asText());
+            node.get("text").asString());
       }
       default -> throw new IllegalArgumentException("Invalid MetaSolverSettingType: " + type);
     }

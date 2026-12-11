@@ -1,6 +1,6 @@
 package edu.kit.provideq.toolbox.meta.setting;
 
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonDeserialize;
 
 @JsonDeserialize(using = SolverSettingDeserializer.class)
 public abstract class SolverSetting {

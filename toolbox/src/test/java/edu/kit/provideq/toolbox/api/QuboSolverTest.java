@@ -1,16 +1,20 @@
 package edu.kit.provideq.toolbox.api;
 
 import static edu.kit.provideq.toolbox.solvers.qubo.QuboConfiguration.QUBO;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import edu.kit.provideq.formats.core.FormattedValue;
 import edu.kit.provideq.formats.core.converters.ConversionRegistry;
 import edu.kit.provideq.formats.lp.QuboFamily;
 import edu.kit.provideq.formats.lp.QuboSolutionFamily;
+import edu.kit.provideq.toolbox.api.dto.ProblemDto;
 import edu.kit.provideq.toolbox.meta.ProblemManagerProvider;
 import edu.kit.provideq.toolbox.meta.ProblemSolver;
 import java.time.Duration;
+import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -18,6 +22,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -54,5 +59,33 @@ class QuboSolverTest {
       ProblemSolver<QuboFamily, QuboSolutionFamily> solver, FormattedValue<?> input) {
     var problemDto = ApiTestHelper.createProblem(client, solver, input, QUBO);
     ApiTestHelper.testSolution(problemDto, problemManagerProvider, conversionRegistry);
+  }
+
+  /**
+   * Submits a solver's own settings back, as the web UI does.
+   */
+  @Test
+  void acceptsSubmittedSolverSettings() {
+    var settings = client.get().uri("/solvers/QUBO/QrispQuboSolver/settings")
+        .exchange()
+        .expectStatus().isOk()
+        .expectBody(Object.class)
+        .returnResult()
+        .getResponseBody();
+
+    postQubo(Map.of("solverId", "QrispQuboSolver", "solverSettings", settings));
+  }
+
+  private ProblemDto postQubo(Map<String, Object> body) {
+    var problem = client.post().uri("/problems/QUBO")
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue(body)
+        .exchange()
+        .expectStatus().isOk()
+        .expectBody(ProblemDto.class)
+        .returnResult()
+        .getResponseBody();
+    assertNotNull(problem);
+    return problem;
   }
 }
