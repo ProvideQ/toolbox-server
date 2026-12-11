@@ -1,6 +1,7 @@
 package edu.kit.provideq.toolbox.process;
 
 import edu.kit.provideq.toolbox.ResourceProvider;
+import edu.kit.provideq.toolbox.exception.ConversionException;
 import edu.kit.provideq.toolbox.meta.ProblemType;
 import java.io.File;
 import java.io.IOException;
@@ -57,6 +58,12 @@ public class ProcessRunner {
    * Note that the executed process NEEDs to use this exact name.
    */
   private static final String OUTPUT_FILE_NAME = "output";
+
+  /**
+   * Exit code by which a process rejects its input ({@code EX_DATAERR} from sysexits.h).
+   * The solve then ends as an invalid input instead of an error.
+   */
+  public static final int INVALID_INPUT_EXIT_CODE = 65;
 
   protected final ProcessBuilder processBuilder;
   protected final List<BiFunction<ProblemType<?, ?>, UUID, Optional<Exception>>> preProcessors;
@@ -369,6 +376,11 @@ public class ProcessRunner {
             Optional.of("Thread InterruptedException while running process\n"
                 + e.getMessage())
         );
+      }
+
+      if (processExitCode == INVALID_INPUT_EXIT_CODE) {
+        throw new ConversionException("%s solver rejected the input:%n%s".formatted(
+            problemType.getId(), processError));
       }
 
       // Return prematurely if the process failed

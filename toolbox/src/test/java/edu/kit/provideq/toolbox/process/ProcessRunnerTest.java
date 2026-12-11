@@ -2,9 +2,11 @@ package edu.kit.provideq.toolbox.process;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.kit.provideq.toolbox.ResourceProvider;
+import edu.kit.provideq.toolbox.exception.ConversionException;
 import edu.kit.provideq.toolbox.solvers.qubo.QuboConfiguration;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -50,4 +52,11 @@ class ProcessRunnerTest {
     assertTrue(result.errorOutput().orElseThrow().contains("timed out after PT0.5S"));
   }
 
+  @Test
+  void rejectedInputBecomesConversionException() {
+    var exception = assertThrows(ConversionException.class,
+        () -> run(Duration.ZERO, "echo 'not a square' >&2; exit 65"));
+
+    assertTrue(exception.getMessage().contains("not a square"));
+  }
 }

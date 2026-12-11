@@ -1,11 +1,12 @@
 import argparse
 import csv
+import os
 import sys
 import time
 from math import sqrt
 
 import numpy as np
-from gurobipy import read
+from gurobipy import QuadExpr, read
 from qrisp.core import demux
 from qrisp.qaoa import (
     QAOAProblem,
@@ -42,14 +43,23 @@ vars = [x.VarName for x in m.getVars() if x.VType == "B"]
 qubo_size = len(vars)
 size = int(sqrt(qubo_size))
 qubo = np.zeros((qubo_size, qubo_size))
+# gurobipy returns a LinExpr, which has no quadratic part, if all terms are linear
+obj = QuadExpr(m.getObjective())
+linear = obj.getLinExpr()
 
+
+def refuse(reason):
+    """Exits with EX_DATAERR, which the server reports as an invalid input."""
+    print(reason, file=sys.stderr)
+    sys.exit(os.EX_DATAERR)
+
+
+if size * size != qubo_size:
+    refuse(f"{qubo_size} variables is not a square; this solver needs a k-city permutation QUBO (n = k²)")
 if args.size_gate and int(args.size_gate) < size:
-    print(
-        f"Stop execution to prevent denial of service due to a large QUBO. Size of the QUBO as VRP ({size})"
-    )
-    sys.exit(1)
-
-obj = m.getObjective()
+    refuse(f"Stop execution to prevent denial of service due to a large QUBO. Size of the QUBO as VRP ({size})")
+if any(linear.getCoeff(k) != 0 and linear.getVar(k).VType == "B" for k in range(linear.size())):
+    refuse("Linear terms outside the quadratic bracket are not supported")
 
 for term in range(obj.size()):
     num = obj.getCoeff(term)
