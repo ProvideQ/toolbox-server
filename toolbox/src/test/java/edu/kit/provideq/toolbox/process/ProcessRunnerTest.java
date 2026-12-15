@@ -1,11 +1,13 @@
 package edu.kit.provideq.toolbox.process;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.kit.provideq.toolbox.ResourceProvider;
 import edu.kit.provideq.toolbox.solvers.qubo.QuboConfiguration;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -17,10 +19,11 @@ class ProcessRunnerTest {
   @TempDir
   Path workingDirectory;
 
-  private ProcessResult<String> run(String script) {
+  private ProcessResult<String> run(Duration timeout, String script) {
     var runner = new DefaultProcessRunner();
     runner.setResourceProvider(
         new ResourceProvider(workingDirectory.toString(), new DefaultResourceLoader()));
+    runner.setTimeout(timeout);
     return runner.withArguments("sh", "-c", script)
         .readOutputString()
         .run(QuboConfiguration.QUBO, UUID.randomUUID());
@@ -28,7 +31,7 @@ class ProcessRunnerTest {
 
   @Test
   void largeErrorOutputDoesNotBlockTheProcess() {
-    var result = run("head -c 1000000 /dev/zero | tr '\\0' x >&2; echo done");
+    var result = run(Duration.ZERO, "head -c 1000000 /dev/zero | tr '\\0' x >&2; echo done");
 
     assertTrue(result.success());
     assertEquals("done", result.output().orElseThrow());
@@ -36,6 +39,15 @@ class ProcessRunnerTest {
 
   @Test
   void outputThatIsNotUtf8DoesNotFailTheProcess() {
-    assertTrue(run("printf 'Gr\\374\\337e'").success());
+    assertTrue(run(Duration.ZERO, "printf 'Gr\\374\\337e'").success());
   }
+
+  @Test
+  void processIsKilledAfterTheTimeout() {
+    var result = run(Duration.ofMillis(500), "sleep 60");
+
+    assertFalse(result.success());
+    assertTrue(result.errorOutput().orElseThrow().contains("timed out after PT0.5S"));
+  }
+
 }

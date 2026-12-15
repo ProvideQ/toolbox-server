@@ -7,13 +7,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -65,6 +68,10 @@ public class ProcessRunner {
    * Only set when the run method is called.
    */
   private String problemDirectory;
+  /**
+   * Wall-clock limit of the process; zero means no limit.
+   */
+  private Duration timeout = Duration.ZERO;
 
   public ProcessRunner(ProcessBuilder processBuilder) {
     this.processBuilder = processBuilder;
@@ -91,6 +98,11 @@ public class ProcessRunner {
   @Autowired
   public void setResourceProvider(ResourceProvider resourceProvider) {
     this.resourceProvider = resourceProvider;
+  }
+
+  @Autowired
+  public void setTimeout(@Value("${provideq.process.timeout:0s}") Duration timeout) {
+    this.timeout = timeout;
   }
 
   /**
@@ -329,6 +341,13 @@ public class ProcessRunner {
             .redirectError(errorFile.toFile());
         Process process = processBuilder.start();
 
+        if (timeout.isPositive() && !process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+          process.descendants().forEach(ProcessHandle::destroyForcibly);
+          process.destroyForcibly();
+          return new ProcessResult<>(false, Optional.empty(), Optional.of(
+              "%s problem couldn't be solved, process timed out after %s".formatted(
+                  problemType.getId(), timeout)));
+        }
         processExitCode = process.waitFor();
 
         processOutput = resourceProvider.readStream(Files.newInputStream(outputFile));
