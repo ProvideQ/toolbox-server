@@ -1,6 +1,7 @@
 package edu.kit.provideq.toolbox.api;
 
 import static edu.kit.provideq.toolbox.solvers.qubo.QuboConfiguration.QUBO;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import edu.kit.provideq.formats.core.FormattedValue;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -74,6 +76,23 @@ class QuboSolverTest {
         .getResponseBody();
 
     postQubo(Map.of("solverId", "QrispQuboSolver", "solverSettings", settings));
+  }
+
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', textBlock = """
+      Minimize | - 3 x1 + 2 x2 - x3 + [ 2 x1 * x2 ] / 2 | {x1:1.0,x3:1.0}
+      """)
+  void gamsFindsTheOptimum(String sense, String objective, String optimum) {
+    var problem = postQubo(Map.of(
+        "solverId", "GamsQuboSolver",
+        "state", "SOLVING",
+        "inputFormat", "lp",
+        "input", "%s%n obj: %s%nSubject To%nBinary%n x1 x2 x3%nEnd%n".formatted(sense, objective)));
+
+    // the solution lists the variables that are 1
+    var solution = problem.getSolution().getSolutionData();
+    assertNotNull(solution, problem.getSolution().getDebugData());
+    assertEquals(optimum, solution.replaceAll("[\\s\"]", ""));
   }
 
   private ProblemDto postQubo(Map<String, Object> body) {

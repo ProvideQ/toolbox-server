@@ -20,7 +20,7 @@ input_path = sys.argv[1]
 output_path = sys.argv[2]
 
 lp_model = gurobipy.read(input_path)
-variable_names, quadratic_terms, _, constant = parse_qubo_from_lp(lp_model)
+variable_names, quadratic_terms, linear_terms, constant = parse_qubo_from_lp(lp_model)
 
 container = gp.Container()
 
@@ -34,15 +34,20 @@ quadratic_coefficient = gp.Parameter(
         for (first, second), coefficient in quadratic_terms.items()
     ],
 )
+linear_coefficient = gp.Parameter(
+    container, name="linear_coefficient", domain=[row],
+    records=[(variable_names[index], coefficient) for index, coefficient in linear_terms.items()] or None,
+)
 
 # One 0/1 decision per QUBO variable
 decision = gp.Variable(container, name="decision", domain=[row], type="binary")
 
-# The energy: the coefficients of all pairs of variables that are both 1
+# The energy: the coefficients of all variables that are 1, and of all pairs that are both 1
+linear_energy = gp.Sum(row, linear_coefficient[row] * decision[row])
 quadratic_energy = gp.Sum((row, column), quadratic_coefficient[row, column] * decision[row] * decision[column])
 qubo_model = gp.Model(
     container, name="qubo", problem="MIQCP", sense="min",
-    objective=0.5 * quadratic_energy + constant,
+    objective=0.5 * quadratic_energy + linear_energy + constant,
 )
 
 print("Solving model natively...")
