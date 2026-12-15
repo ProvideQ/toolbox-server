@@ -67,7 +67,7 @@ public class FeedbackObserver<InT extends FormatFamily, OutT extends FormatFamil
     if (model.isEmpty()) {
       return;
     }
-    var instance = predictions.serialize(input, model.get().inputFormats().getFirst());
+    var instance = predictions.instanceFor(model.get(), input);
     if (instance.isEmpty()) {
       return;
     }

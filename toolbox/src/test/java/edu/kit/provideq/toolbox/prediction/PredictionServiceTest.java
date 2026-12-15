@@ -82,4 +82,23 @@ class PredictionServiceTest {
 
     assertEquals(1, predictor.requests.size());
   }
+
+  @Test
+  void everyModelGetsTheInputInItsOwnFormat() {
+    serveModel("GamsQuboSolver", "npy");
+    serveModel("QiskitQuboSolver", "npy", "lp");
+    serveModel(QRISP, "lp");
+    predictor.answer = request -> Mono.never();
+
+    var predictions = service.request(
+        manager, problem, List.of("GamsQuboSolver", "QiskitQuboSolver", QRISP));
+
+    assertEquals(
+        List.of(PredictionStatus.FAILED, PredictionStatus.PENDING, PredictionStatus.PENDING),
+        predictions.stream().map(SolverPredictionDto::status).toList());
+    // both models that can read LP text are asked in one request
+    assertEquals(1, predictor.requests.size());
+    assertEquals("lp", predictor.requests.getFirst().inputFormat());
+    assertEquals(List.of("QiskitQuboSolver", QRISP), predictor.requests.getFirst().solverIds());
+  }
 }

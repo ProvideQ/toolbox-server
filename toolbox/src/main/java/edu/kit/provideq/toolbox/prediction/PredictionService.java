@@ -10,7 +10,9 @@ import edu.kit.provideq.formats.core.families.FormatFamily;
 import edu.kit.provideq.toolbox.meta.Problem;
 import edu.kit.provideq.toolbox.meta.ProblemManager;
 import edu.kit.provideq.toolbox.meta.ProblemSolver;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -31,7 +33,7 @@ import reactor.core.publisher.Mono;
  * asynchronous; {@link #request} answers at once with {@link PredictionStatus#PENDING} and
  * {@link #current} reports the results as they arrive.
  *
- * <p>Instances are sent to the service as text in the input format its models declare (e.g.
+ * <p>Instances are sent to the service as text in an input format the model declares (e.g.
  * {@code lp} for QUBO), converted from the problem's input through the format library.
  *
  * <p>Nothing here can fail a solve: every predictor error becomes a status.
@@ -67,8 +69,7 @@ public class PredictionService {
    * Starts predictions for the given solvers of a problem (all of its type's solvers when
    * {@code solverIds} is empty) and returns their current state.
    *
-   * @throws IllegalArgumentException if the problem has no input yet, the input cannot be
-   *     expressed in the models' input format, or a solver id is unknown.
+   * @throws IllegalArgumentException if the problem has no input yet or a solver id is unknown.
    */
   public <InT extends FormatFamily, OutT extends FormatFamily> List<SolverPredictionDto> request(
       ProblemManager<InT, OutT> manager,
@@ -85,19 +86,16 @@ public class PredictionService {
     }
 
     String typeId = manager.getType().getId();
-    var models = solvers.stream()
-        .flatMap(solverId -> capabilities.find(typeId, solverId).stream())
-        .toList();
-    if (models.isEmpty()) {
-      return solvers.stream().map(this::withoutModel).toList();
+    // Models that read the same instance are asked in one request
+    var modelsByInstance = new HashMap<PredictionInstance, List<PredictorModelInfo>>();
+    for (String solverId : solvers) {
+      capabilities.find(typeId, solverId).ifPresent(model ->
+          instanceFor(model, input).ifPresent(instance ->
+              modelsByInstance.computeIfAbsent(instance, _ -> new ArrayList<>()).add(model)));
     }
-    String inputFormat = instanceFormatOf(typeId).orElseThrow();
-    var instance = serialize(input, inputFormat)
-        .orElseThrow(() -> new IllegalArgumentException(
-            "The problem's input cannot be expressed as " + inputFormat));
-    startPredictions(instance, models);
+    modelsByInstance.forEach(this::startPredictions);
     return solvers.stream()
-        .map(solverId -> stateOf(typeId, solverId, Optional.of(instance)))
+        .map(solverId -> stateOf(typeId, solverId, problem.getInput()))
         .toList();
   }
 
@@ -109,10 +107,8 @@ public class PredictionService {
       Problem<InT, OutT> problem
   ) {
     String typeId = manager.getType().getId();
-    var instance = problem.getInput()
-        .flatMap(input -> instanceFormatOf(typeId).flatMap(format -> serialize(input, format)));
     return solverIdsOf(manager).stream()
-        .map(solverId -> stateOf(typeId, solverId, instance))
+        .map(solverId -> stateOf(typeId, solverId, problem.getInput()))
         .toList();
   }
 
@@ -195,16 +191,24 @@ public class PredictionService {
   private SolverPredictionDto stateOf(
       String typeId,
       String solverId,
-      Optional<PredictionInstance> instance
+      Optional<FormattedValue<?>> input
   ) {
     var model = capabilities.find(typeId, solverId);
     if (model.isEmpty()) {
       return withoutModel(solverId);
     }
-    return instance
-        .flatMap(known -> find(new PredictionKey(model.get(), known.hash())))
-        .orElseGet(() -> SolverPredictionDto.withStatus(
-            solverId, PredictionStatus.NOT_REQUESTED, null));
+    var notRequested = SolverPredictionDto.withStatus(
+        solverId, PredictionStatus.NOT_REQUESTED, null);
+    if (input.isEmpty()) {
+      return notRequested;
+    }
+    var instance = instanceFor(model.get(), input.get());
+    if (instance.isEmpty()) {
+      return SolverPredictionDto.withStatus(solverId, PredictionStatus.FAILED,
+          "The problem's input cannot be converted into a format the model reads: "
+              + String.join(", ", model.get().inputFormats()));
+    }
+    return find(new PredictionKey(model.get(), instance.get().hash())).orElse(notRequested);
   }
 
   /**
@@ -225,24 +229,23 @@ public class PredictionService {
   }
 
   /**
-   * The format instances of a problem type are sent in. Every model of a type reads the same
-   * instance, so this is the first input format its models declare; empty without a model.
+   * The input in the first format the model declares that it can be converted into, empty if
+   * there is none.
    */
-  private Optional<String> instanceFormatOf(String typeId) {
-    return capabilities.forProblemType(typeId).values().stream()
-        .sorted(Comparator.comparing(PredictorModelInfo::solverId))
-        .findFirst()
-        .map(model -> model.inputFormats().get(0));
+  Optional<PredictionInstance> instanceFor(PredictorModelInfo model, FormattedValue<?> input) {
+    return model.inputFormats().stream()
+        .flatMap(formatName -> serialize(input, formatName).stream())
+        .findFirst();
   }
 
   /**
    * The input serialized in the named format, converting it if needed. Empty if the format is
    * unknown to the format library or the input cannot be converted into it.
    */
-  Optional<PredictionInstance> serialize(FormattedValue<?> input, String formatName) {
+  private Optional<PredictionInstance> serialize(FormattedValue<?> input, String formatName) {
     Format<?> format = conversionService.getRegistry().getFormat(formatName);
     if (format == null) {
-      LOGGER.warn("The prediction service asks for the unknown input format {}", formatName);
+      LOGGER.debug("The prediction service asks for the unknown input format {}", formatName);
       return Optional.empty();
     }
     try {
