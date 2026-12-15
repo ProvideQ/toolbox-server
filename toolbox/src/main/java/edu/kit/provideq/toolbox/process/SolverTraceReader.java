@@ -1,4 +1,4 @@
-package edu.kit.provideq.toolbox.prediction;
+package edu.kit.provideq.toolbox.process;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -15,12 +15,7 @@ import org.apache.commons.csv.CSVParser;
  * Reads the anytime trace a solver script writes with {@code --trace-file}: a CSV with a header
  * row and numeric columns, e.g. {@code step,elapsed_sec,best_in_batch_energy,expected_energy}.
  */
-public final class SolverTraceReader {
-  /**
-   * The trace file's name inside a solve's problem directory.
-   */
-  public static final String TRACE_FILE_NAME = "trace.csv";
-
+final class SolverTraceReader {
   /** The first row names the columns. */
   private static final CSVFormat TRACE_FORMAT = CSVFormat.DEFAULT.builder()
       .setHeader()
@@ -38,7 +33,7 @@ public final class SolverTraceReader {
    *
    * @throws IOException if the file exists but cannot be read or holds a non-numeric value.
    */
-  public static List<Map<String, Double>> read(Path traceFile) throws IOException {
+  static List<Map<String, Double>> read(Path traceFile) throws IOException {
     if (!Files.isRegularFile(traceFile)) {
       return List.of();
     }

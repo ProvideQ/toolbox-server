@@ -1,4 +1,4 @@
-package edu.kit.provideq.toolbox.prediction;
+package edu.kit.provideq.toolbox.process;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

@@ -62,6 +62,18 @@ class BenchmarkEndpointsTest {
   }
 
   @Test
+  void solvedQrispProblemServesItsTrace() {
+    var problem = createQubo(Map.of("solverId", "QrispQuboSolver", "state", "SOLVING"));
+
+    client.get().uri("/problems/QUBO/" + problem.getId() + "/trace")
+        .exchange()
+        .expectStatus().isOk()
+        .expectBody()
+        .jsonPath("$[0].step").isEqualTo(1.0)
+        .jsonPath("$[0].expected_energy").isNumber();
+  }
+
+  @Test
   void infoReportsTheActiveLimits() {
     client.get().uri("/actuator/info")
         .exchange()

@@ -10,6 +10,8 @@ import edu.kit.provideq.toolbox.exception.ConversionException;
 import edu.kit.provideq.toolbox.solvers.qubo.QuboConfiguration;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -26,7 +28,8 @@ class ProcessRunnerTest {
     runner.setResourceProvider(
         new ResourceProvider(workingDirectory.toString(), new DefaultResourceLoader()));
     runner.setTimeout(timeout);
-    return runner.withArguments("sh", "-c", script)
+    return runner.withArguments("sh", "-c", script, "script")
+        .withTrace()
         .readOutputString()
         .run(QuboConfiguration.QUBO, UUID.randomUUID());
   }
@@ -50,6 +53,23 @@ class ProcessRunnerTest {
 
     assertFalse(result.success());
     assertTrue(result.errorOutput().orElseThrow().contains("timed out after PT0.5S"));
+  }
+
+  @Test
+  void keepsTheTraceOfTimedOutProcesses() {
+    // $2 is the path that follows --trace-file
+    var result = run(Duration.ofMillis(500), "printf 'step,energy\\n1,-2\\n' > \"$2\"; sleep 60");
+
+    assertFalse(result.success());
+    assertEquals(List.of(Map.of("step", 1.0, "energy", -2.0)), result.trace());
+  }
+
+  @Test
+  void brokenTracesDoNotFailTheProcess() {
+    var result = run(Duration.ZERO, "echo 'not,a\\ntrace' > \"$2\"; echo done");
+
+    assertTrue(result.success());
+    assertEquals(List.of(), result.trace());
   }
 
   @Test

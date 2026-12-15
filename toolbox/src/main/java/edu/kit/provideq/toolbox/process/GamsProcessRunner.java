@@ -85,7 +85,8 @@ public class GamsProcessRunner extends ProcessRunner {
       var obfuscatedErrorOutput = result.errorOutput()
           .map(GamsProcessRunner::obfuscateGamsLicense);
 
-      return new ProcessResult<>(result.success(), obfuscatedOutput, obfuscatedErrorOutput);
+      return new ProcessResult<>(
+          result.success(), obfuscatedOutput, obfuscatedErrorOutput, result.trace());
     };
   }
 }

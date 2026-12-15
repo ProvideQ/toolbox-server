@@ -11,11 +11,14 @@ import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
@@ -60,6 +63,13 @@ public class ProcessRunner {
   private static final String OUTPUT_FILE_NAME = "output";
 
   /**
+   * The name of the trace file inside the problem directory.
+   */
+  private static final String TRACE_FILE_NAME = "trace.csv";
+
+  private static final Logger LOGGER = LoggerFactory.getLogger(ProcessRunner.class);
+
+  /**
    * Exit code by which a process rejects its input ({@code EX_DATAERR} from sysexits.h).
    * The solve then ends as an invalid input instead of an error.
    */
@@ -75,6 +85,7 @@ public class ProcessRunner {
    * Only set when the run method is called.
    */
   private String problemDirectory;
+  private boolean recordsTrace;
   /**
    * Wall-clock limit of the process; zero means no limit.
    */
@@ -296,6 +307,30 @@ public class ProcessRunner {
     return this;
   }
 
+  /**
+   * Makes a solver script record its anytime trace: passes {@code --trace-file} to the script
+   * and attaches the rows it writes to the process result.
+   *
+   * @return ProcessRunner instance for chaining.
+   */
+  public ProcessRunner withTrace() {
+    recordsTrace = true;
+    return withArguments("--trace-file", PROBLEM_DIRECTORY_PATH + "/" + TRACE_FILE_NAME);
+  }
+
+  /**
+   * Reads the recorded trace. It is extra information, not part of the result: a missing or
+   * broken one never fails a solve.
+   */
+  private List<Map<String, Double>> readTrace() {
+    try {
+      return SolverTraceReader.read(Path.of(problemDirectory, TRACE_FILE_NAME));
+    } catch (IOException e) {
+      LOGGER.warn("Could not read the trace in {}: {}", problemDirectory, e.getMessage());
+      return List.of();
+    }
+  }
+
   protected void addCommand(String command) {
     List<String> existingCommands = processBuilder.command();
     existingCommands.add(command);
@@ -303,6 +338,18 @@ public class ProcessRunner {
   }
 
   protected <T> ProcessRunnerExecutor<T> getExecutor(
+      BiFunction<String, String, ProcessResult<T>> outputProcessor) {
+    var executor = getExecutorWithoutTrace(outputProcessor);
+    return (problemType, solutionId) -> {
+      var result = executor.run(problemType, solutionId);
+      return recordsTrace && problemDirectory != null
+          ? new ProcessResult<>(
+              result.success(), result.output(), result.errorOutput(), readTrace())
+          : result;
+    };
+  }
+
+  private <T> ProcessRunnerExecutor<T> getExecutorWithoutTrace(
       BiFunction<String, String, ProcessResult<T>> outputProcessor) {
     return (problemType, solutionId) -> {
       // Retrieve the problem directory
