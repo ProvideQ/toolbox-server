@@ -33,6 +33,11 @@ final class ProblemRouteDocumentation {
     throw new UnsupportedOperationException("This class should not be instantiated.");
   }
 
+  private static final String ASYNC_SOLVE_DESCRIPTION =
+      "If the request starts the solution process, the response waits for the solver or for its "
+          + "first sub-problems. With the header 'Prefer: respond-async' it is sent at once, in "
+          + "state 'SOLVING', and the caller polls the problem until it is 'SOLVED'.";
+
   static void configureCreateDocs(ProblemManager<?, ?> manager, Builder ops) {
     var type = manager.getType();
     ops
@@ -40,7 +45,8 @@ final class ProblemRouteDocumentation {
         .description("Creates a problem of type '" + type.getId() + "'. "
             + "Optionally, the caller can submit a request body with this request that acts like "
             + "an update / patch request applied immediately after creating the problem. "
-            + "This endpoint will respond with the created problem.")
+            + "This endpoint will respond with the created problem. "
+            + ASYNC_SOLVE_DESCRIPTION)
         .tag(type.getId())
         .requestBody(requestBodyBuilder()
             .content(getRequestContent(manager))
@@ -82,7 +88,8 @@ final class ProblemRouteDocumentation {
             + "If the problem is fully configured, changing the state to 'SOLVING' will start the "
             + "solution process. "
             + "Setting the state to another value is not allowed. "
-            + "The endpoint will respond with the updated problem.")
+            + "The endpoint will respond with the updated problem. "
+            + ASYNC_SOLVE_DESCRIPTION)
         .tag(type.getId())
         .parameter(parameterBuilder().in(ParameterIn.PATH).name(PROBLEM_ID_PARAM_NAME))
         .requestBody(requestBodyBuilder()

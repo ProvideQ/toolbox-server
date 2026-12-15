@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -41,7 +42,7 @@ public class ProblemManager<InT extends FormatFamily, OutT extends FormatFamily>
     this.solvers = new HashSet<>();
     this.exampleInstances = new HashSet<>(exampleInstances);
 
-    this.instances = new HashSet<>();
+    this.instances = ConcurrentHashMap.newKeySet();
   }
 
   /**

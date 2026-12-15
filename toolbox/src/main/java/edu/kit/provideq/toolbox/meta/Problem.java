@@ -10,11 +10,12 @@ import edu.kit.provideq.toolbox.exception.SolverException;
 import edu.kit.provideq.toolbox.meta.bound.BoundWithInfo;
 import edu.kit.provideq.toolbox.meta.setting.SolverSetting;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
@@ -39,9 +40,9 @@ public class Problem<InT extends FormatFamily, OutT extends FormatFamily> {
   private final Set<ProblemObserver<InT, OutT>> observers;
 
   private FormattedValue<?> input;
-  private Solution<OutT> solution;
+  private volatile Solution<OutT> solution;
   private BoundComparisonDto boundWithComparison;
-  private ProblemState state;
+  private volatile ProblemState state;
   private ProblemSolver<InT, OutT> solver;
   private List<SolverSetting> solverSettings;
 
@@ -55,7 +56,7 @@ public class Problem<InT extends FormatFamily, OutT extends FormatFamily> {
     this.id = UUID.randomUUID();
     this.type = type;
 
-    this.observers = new HashSet<>();
+    this.observers = new CopyOnWriteArraySet<>();
     this.solverSettings = List.of();
 
     // Sub-routine management and sub-routine-call handling are outsourced to the SubProblems class
@@ -84,15 +85,18 @@ public class Problem<InT extends FormatFamily, OutT extends FormatFamily> {
 
     this.setState(ProblemState.SOLVING);
 
-    long start = System.currentTimeMillis();
+    var start = new AtomicLong();
 
     var properties = new SolvingProperties(getSolverSettings());
     // Solver exceptions are converted into completed solutions here, so that solvers can
     // simply throw (e.g. from convert) instead of building and returning failure
     // solutions themselves. All solver invocations, including sub-routines, route through
     // this method and are therefore covered by this handling.
-    return Mono.defer(() -> solverT.get()
-            .solve(inputT.get(), subProblems, properties, conversionService))
+    return Mono.defer(() -> {
+      // not earlier: the caller's scheduler may let the solve wait for a free thread
+      start.set(System.currentTimeMillis());
+      return solverT.get().solve(inputT.get(), subProblems, properties, conversionService);
+    })
         // format conversion failed -> aborted (INVALID)
         .onErrorResume(ConversionException.class, e ->
             Mono.just(Solution.aborted(solverT.get(), e.getMessage())))
@@ -107,7 +111,7 @@ public class Problem<InT extends FormatFamily, OutT extends FormatFamily> {
         })
         .doOnNext(sol -> {
           long finish = System.currentTimeMillis();
-          sol.setExecutionMilliseconds(finish - start);
+          sol.setExecutionMilliseconds(finish - start.get());
           this.solution = sol;
           this.setState(ProblemState.SOLVED);
         });

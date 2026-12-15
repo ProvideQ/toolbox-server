@@ -33,6 +33,8 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebInputException;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Scheduler;
+import reactor.core.scheduler.Schedulers;
 
 /**
  * This router handles requests regarding {@link Problem} instances.
@@ -121,7 +123,7 @@ public class ProblemRouter {
           // observers must see it.
           manager.addInstance(problem);
           try {
-            applySubmittedProblemPatch(manager, problem, submittedDto);
+            applySubmittedProblemPatch(manager, problem, submittedDto, solveScheduler(req));
           } catch (RuntimeException e) {
             manager.removeInstance(problem);
             throw e;
@@ -167,7 +169,7 @@ public class ProblemRouter {
         .bodyToMono(new ParameterizedTypeReference<ProblemDto>() {})
         .doOnNext(this::validate)
         .map(patchDto -> {
-          applySubmittedProblemPatch(manager, problem, patchDto);
+          applySubmittedProblemPatch(manager, problem, patchDto, solveScheduler(req));
           return problem;
         })
         .map(ProblemDto::fromProblem);
@@ -178,7 +180,8 @@ public class ProblemRouter {
   private <InT extends FormatFamily, OutT extends FormatFamily> void applySubmittedProblemPatch(
       ProblemManager<InT, OutT> manager,
       Problem<InT, OutT> problem,
-      ProblemDto patch
+      ProblemDto patch,
+      Scheduler solveScheduler
   ) {
     // update solver first as this can fail and we want to avoid partial updates
     if (patch.getSolverId() != null) {
@@ -204,8 +207,19 @@ public class ProblemRouter {
 
     // state must be changed at last as this might trigger other processes
     if (patch.getState() == ProblemState.SOLVING) {
-      problem.solve(conversionService).subscribe();
+      problem.solve(conversionService).subscribeOn(solveScheduler).subscribe();
     }
+  }
+
+  /**
+   * A solve blocks its thread, so by default the response waits for the solver, or for its first
+   * sub-problems. A client that sends {@code Prefer: respond-async} (RFC 7240) is answered at
+   * once, with the problem still solving, and polls the problem instead.
+   */
+  private static Scheduler solveScheduler(ServerRequest req) {
+    var respondAsync = req.headers().header("Prefer").stream()
+        .anyMatch(preference -> preference.contains("respond-async"));
+    return respondAsync ? Schedulers.boundedElastic() : Schedulers.immediate();
   }
 
   /**
