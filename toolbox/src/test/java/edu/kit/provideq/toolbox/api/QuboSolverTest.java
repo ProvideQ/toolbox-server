@@ -81,6 +81,7 @@ class QuboSolverTest {
   @ParameterizedTest
   @CsvSource(delimiter = '|', textBlock = """
       Minimize | - 3 x1 + 2 x2 - x3 + [ 2 x1 * x2 ] / 2 | {x1:1.0,x3:1.0}
+      Minimize | - 3 x1 - 2 x2 + [ 6 x1 * x2 ] / 2 | {x1:1.0}
       """)
   void gamsFindsTheOptimum(String sense, String objective, String optimum) {
     var problem = postQubo(Map.of(

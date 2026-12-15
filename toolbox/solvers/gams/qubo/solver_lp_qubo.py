@@ -47,7 +47,8 @@ linear_energy = gp.Sum(row, linear_coefficient[row] * decision[row])
 quadratic_energy = gp.Sum((row, column), quadratic_coefficient[row, column] * decision[row] * decision[column])
 qubo_model = gp.Model(
     container, name="qubo", problem="MIQCP", sense="min",
-    objective=0.5 * quadratic_energy + linear_energy + constant,
+    # gurobipy has already applied the "/ 2" of the LP format to the quadratic terms
+    objective=quadratic_energy + linear_energy + constant,
 )
 
 print("Solving model natively...")
