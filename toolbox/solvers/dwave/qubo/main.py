@@ -34,6 +34,7 @@ def main():
     type: Literal["sim", "hybrid", "qbsolv", "direct"] = args.type
 
     bqm: BinaryQuadraticModel | None = None
+    vars: list[str] = []
     with open(args.file) as problem:
         bqm = coo.load(problem, vartype=BINARY)
         if len(bqm.quadratic) == 0:
