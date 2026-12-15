@@ -101,7 +101,7 @@ class QuboSolverTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"QiskitQuboSolver"})
+  @ValueSource(strings = {"QiskitQuboSolver", "DwaveQuboSolver"})
   void solvesPurelyLinearObjective(String solverId) {
     var problem = postQubo(Map.of(
         "solverId", solverId,
