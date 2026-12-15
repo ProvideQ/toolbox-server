@@ -16,6 +16,8 @@ dependencies {
     implementation libs.springdoc.openapi.starter.webflux.ui
     implementation libs.jbool.expressions
     implementation libs.commons.csv
+    implementation libs.commons.codec
+    implementation libs.caffeine
     implementation 'com.github.ProvideQ.jplex:input:703b4d0086'
     implementation files('lib/de.ovgu.featureide.lib.fm-v3.9.1.jar', 'lib/uvl-parser.jar')
     implementation project(':formats:formats-all')

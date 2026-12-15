@@ -22,6 +22,8 @@ jbool-expressions = { module = "com.bpodgursky:jbool_expressions", version.ref =
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 commons-csv = { module = "org.apache.commons:commons-csv", version.ref = "commonsCsv" }
+caffeine = { module = "com.github.ben-manes.caffeine:caffeine" }
+commons-codec = { module = "commons-codec:commons-codec" }
 mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 
 [plugins]

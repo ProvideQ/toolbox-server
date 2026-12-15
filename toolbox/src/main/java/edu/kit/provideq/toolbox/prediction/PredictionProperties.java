@@ -11,7 +11,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  * @param baseUrl the prediction service's root URL.
  * @param predictionTimeout how long one instance's predictions may take.
  * @param capabilityRefresh how often to re-read which solvers have models.
- * @param cacheSize how many instances' predictions to keep in memory.
+ * @param cacheSize how many predictions, one per instance and solver, to keep in memory.
  * @param feedbackEnabled whether to send solved instances with their settings and traces
  *                        back to the service.
  */

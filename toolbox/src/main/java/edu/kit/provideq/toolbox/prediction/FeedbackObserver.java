@@ -67,8 +67,7 @@ public class FeedbackObserver<InT extends FormatFamily, OutT extends FormatFamil
     if (model.isEmpty()) {
       return;
     }
-    String inputFormat = model.get().inputFormats().get(0);
-    var instance = predictions.serialize(input, inputFormat);
+    var instance = predictions.serialize(input, model.get().inputFormats().getFirst());
     if (instance.isEmpty()) {
       return;
     }
@@ -76,11 +75,11 @@ public class FeedbackObserver<InT extends FormatFamily, OutT extends FormatFamil
     var feedback = new FeedbackRecord(
         typeId,
         solver.getId(),
-        inputFormat,
-        instance.get(),
+        instance.get().inputFormat(),
+        instance.get().text(),
         solution.getTrace(),
         problem.getSolverSettings(),
-        predictions.shownPrediction(typeId, instance.get(), solver.getId()).orElse(null),
+        predictions.shownPrediction(model.get(), instance.get()).orElse(null),
         solution.getExecutionMilliseconds());
     predictor.submitFeedback(feedback).subscribe(
         ignored -> {

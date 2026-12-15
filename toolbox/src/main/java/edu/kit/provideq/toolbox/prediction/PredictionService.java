@@ -1,5 +1,7 @@
 package edu.kit.provideq.toolbox.prediction;
 
+import com.github.benmanes.caffeine.cache.AsyncCache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import edu.kit.provideq.formats.core.Format;
 import edu.kit.provideq.formats.core.FormattedValue;
 import edu.kit.provideq.formats.core.converters.ConversionService;
@@ -8,18 +10,13 @@ import edu.kit.provideq.formats.core.families.FormatFamily;
 import edu.kit.provideq.toolbox.meta.Problem;
 import edu.kit.provideq.toolbox.meta.ProblemManager;
 import edu.kit.provideq.toolbox.meta.ProblemSolver;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
-import java.util.HexFormat;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -28,7 +25,7 @@ import reactor.core.publisher.Mono;
 /**
  * Computes and remembers performance predictions per problem instance.
  *
- * <p>Predictions are keyed by the instance's content and the models that made them, not by
+ * <p>Predictions are keyed by the instance's content and the model that made them, not by
  * problem id: the same sub-problem appearing twice in a tree is predicted once, and changing a
  * problem's input or a model's version simply leads to a different key. Requests are
  * asynchronous; {@link #request} answers at once with {@link PredictionStatus#PENDING} and
@@ -46,10 +43,13 @@ public class PredictionService {
   private final PerformancePredictor predictor;
   private final PredictionCapabilityRegistry capabilities;
   private final ConversionService conversionService;
-  private final Map<String, Map<String, SolverPredictionDto>> resultsByInstance;
+  private final AsyncCache<PredictionKey, SolverPredictionDto> predictions;
+
+  private record PredictionKey(PredictorModelInfo model, String instanceHash) {
+  }
 
   /**
-   * Creates the service with an in-memory cache of {@code cacheSize} instances.
+   * Creates the service with an in-memory cache of {@code cacheSize} predictions.
    */
   public PredictionService(
       PerformancePredictor predictor,
@@ -60,15 +60,7 @@ public class PredictionService {
     this.predictor = predictor;
     this.capabilities = capabilities;
     this.conversionService = conversionService;
-    int cacheSize = properties.cacheSize();
-    this.resultsByInstance = Collections.synchronizedMap(
-        new LinkedHashMap<>(16, 0.75f, true) {
-          @Override
-          protected boolean removeEldestEntry(
-              Map.Entry<String, Map<String, SolverPredictionDto>> eldest) {
-            return size() > cacheSize;
-          }
-        });
+    this.predictions = Caffeine.newBuilder().maximumSize(properties.cacheSize()).buildAsync();
   }
 
   /**
@@ -93,39 +85,20 @@ public class PredictionService {
     }
 
     String typeId = manager.getType().getId();
-    var format = instanceFormatOf(typeId);
-    if (format.isEmpty()) {
-      // No model for any solver of this type: nothing to predict or to cache.
+    var models = solvers.stream()
+        .flatMap(solverId -> capabilities.find(typeId, solverId).stream())
+        .toList();
+    if (models.isEmpty()) {
       return solvers.stream().map(this::withoutModel).toList();
     }
-    String instance = serialize(input, format.get())
+    String inputFormat = instanceFormatOf(typeId).orElseThrow();
+    var instance = serialize(input, inputFormat)
         .orElseThrow(() -> new IllegalArgumentException(
-            "The problem's input cannot be expressed as " + format.get()));
-    var results = resultsByInstance.computeIfAbsent(
-        cacheKey(typeId, instance), key -> new ConcurrentHashMap<>());
-
-    var toPredict = new ArrayList<String>();
-    for (String solverId : solvers) {
-      var existing = results.get(solverId);
-      boolean settled = existing != null
-          && (existing.status() == PredictionStatus.PENDING || existing.status().isCacheable());
-      if (settled) {
-        continue;
-      }
-      var model = capabilities.find(typeId, solverId);
-      if (model.isPresent()) {
-        results.put(solverId, SolverPredictionDto.withStatus(
-            solverId, PredictionStatus.PENDING, null));
-        toPredict.add(solverId);
-      } else {
-        results.put(solverId, withoutModel(solverId));
-      }
-    }
-
-    if (!toPredict.isEmpty()) {
-      startPrediction(typeId, format.get(), instance, toPredict, results);
-    }
-    return solvers.stream().map(results::get).toList();
+            "The problem's input cannot be expressed as " + inputFormat));
+    startPredictions(instance, models);
+    return solvers.stream()
+        .map(solverId -> stateOf(typeId, solverId, Optional.of(instance)))
+        .toList();
   }
 
   /**
@@ -136,72 +109,111 @@ public class PredictionService {
       Problem<InT, OutT> problem
   ) {
     String typeId = manager.getType().getId();
-    Map<String, SolverPredictionDto> results = problem.getInput()
-        .flatMap(input -> instanceFormatOf(typeId).flatMap(format -> serialize(input, format)))
-        .map(instance -> resultsByInstance.get(cacheKey(typeId, instance)))
-        .orElse(Map.of());
-    var known = results == null ? Map.<String, SolverPredictionDto>of() : results;
-
+    var instance = problem.getInput()
+        .flatMap(input -> instanceFormatOf(typeId).flatMap(format -> serialize(input, format)));
     return solverIdsOf(manager).stream()
-        .map(solverId -> {
-          var result = known.get(solverId);
-          if (result != null) {
-            return result;
-          }
-          return capabilities.find(typeId, solverId).isPresent()
-              ? SolverPredictionDto.withStatus(solverId, PredictionStatus.NOT_REQUESTED, null)
-              : withoutModel(solverId);
-        })
+        .map(solverId -> stateOf(typeId, solverId, instance))
         .toList();
   }
 
   /**
-   * The prediction a user could have seen for a solver on an instance, if one was made.
+   * The prediction a user could have seen for a model's solver on an instance, if one was made.
    */
   public Optional<SolverPredictionDto> shownPrediction(
-      String problemTypeId,
-      String instance,
-      String solverId
+      PredictorModelInfo model,
+      PredictionInstance instance
   ) {
-    var results = resultsByInstance.get(cacheKey(problemTypeId, instance));
-    return Optional.ofNullable(results)
-        .map(found -> found.get(solverId))
+    return find(new PredictionKey(model, instance.hash()))
         .filter(result -> result.status() == PredictionStatus.AVAILABLE
             || result.status() == PredictionStatus.OUT_OF_DOMAIN);
   }
 
-  private void startPrediction(
-      String typeId,
-      String inputFormat,
-      String instance,
-      List<String> solverIds,
-      Map<String, SolverPredictionDto> results
+  /**
+   * Starts the predictions that are neither known nor running yet. The cache claims all missing
+   * keys at once, so simultaneous requests never compute the same prediction twice.
+   */
+  private void startPredictions(PredictionInstance instance, List<PredictorModelInfo> models) {
+    String instanceHash = instance.hash();
+    var keys = models.stream().map(model -> new PredictionKey(model, instanceHash)).toList();
+    keys.forEach(this::forgetFailure);
+    predictions.getAll(keys, (missingKeys, _) -> predict(instance, missingKeys).toFuture());
+  }
+
+  /**
+   * Failures are kept so that {@link #current} can report them, until they are requested again.
+   */
+  private void forgetFailure(PredictionKey key) {
+    var prediction = predictions.getIfPresent(key);
+    if (prediction != null && prediction.isDone() && !prediction.join().status().isCacheable()) {
+      predictions.asMap().remove(key, prediction);
+    }
+  }
+
+  private Mono<Map<PredictionKey, SolverPredictionDto>> predict(
+      PredictionInstance instance,
+      Set<? extends PredictionKey> keys
   ) {
-    predictor.predict(new PredictorRequest(typeId, inputFormat, instance, solverIds))
+    // all keys belong to one problem type, as they come from one problem
+    String typeId = keys.iterator().next().model().problemType();
+    var solverIds = keys.stream().map(key -> key.model().solverId()).sorted().toList();
+    return predictor
+        .predict(new PredictorRequest(typeId, instance.inputFormat(), instance.text(), solverIds))
         .switchIfEmpty(Mono.error(() -> new IllegalStateException("The answer was empty")))
-        .subscribe(
-            response -> {
-              for (var result : response.results()) {
-                if (solverIds.contains(result.solverId())) {
-                  results.put(result.solverId(), result);
-                }
-              }
-              for (String solverId : solverIds) {
-                if (results.get(solverId).status() == PredictionStatus.PENDING) {
-                  results.put(solverId, SolverPredictionDto.withStatus(
-                      solverId, PredictionStatus.FAILED, "The prediction service did not answer"
-                          + " for this solver"));
-                }
-              }
-            },
-            error -> {
-              LOGGER.warn("Prediction for {} failed: {}", typeId, error.toString());
-              for (String solverId : solverIds) {
-                results.put(solverId, SolverPredictionDto.withStatus(
-                    solverId, PredictionStatus.UNAVAILABLE,
-                    "The prediction service could not be reached"));
-              }
-            });
+        .map(response -> resultsByKey(keys, response))
+        .onErrorResume(error -> {
+          LOGGER.warn("Prediction for {} failed: {}", typeId, error.toString());
+          return Mono.just(withStatus(keys, PredictionStatus.UNAVAILABLE,
+              "The prediction service could not be reached"));
+        });
+  }
+
+  private static Map<PredictionKey, SolverPredictionDto> resultsByKey(
+      Set<? extends PredictionKey> keys,
+      PredictorResponse response
+  ) {
+    var results = withStatus(keys, PredictionStatus.FAILED,
+        "The prediction service did not answer for this solver");
+    for (var key : keys) {
+      response.results().stream()
+          .filter(result -> result.solverId().equals(key.model().solverId()))
+          .findFirst()
+          .ifPresent(result -> results.put(key, result));
+    }
+    return results;
+  }
+
+  private static Map<PredictionKey, SolverPredictionDto> withStatus(
+      Set<? extends PredictionKey> keys,
+      PredictionStatus status,
+      String message
+  ) {
+    return keys.stream().collect(Collectors.toMap(
+        Function.identity(),
+        key -> SolverPredictionDto.withStatus(key.model().solverId(), status, message)));
+  }
+
+  private SolverPredictionDto stateOf(
+      String typeId,
+      String solverId,
+      Optional<PredictionInstance> instance
+  ) {
+    var model = capabilities.find(typeId, solverId);
+    if (model.isEmpty()) {
+      return withoutModel(solverId);
+    }
+    return instance
+        .flatMap(known -> find(new PredictionKey(model.get(), known.hash())))
+        .orElseGet(() -> SolverPredictionDto.withStatus(
+            solverId, PredictionStatus.NOT_REQUESTED, null));
+  }
+
+  /**
+   * The finished or pending prediction for a key, empty if it was never requested.
+   */
+  private Optional<SolverPredictionDto> find(PredictionKey key) {
+    return Optional.ofNullable(predictions.getIfPresent(key))
+        .map(prediction -> prediction.getNow(SolverPredictionDto.withStatus(
+            key.model().solverId(), PredictionStatus.PENDING, null)));
   }
 
   private SolverPredictionDto withoutModel(String solverId) {
@@ -210,15 +222,6 @@ public class PredictionService {
             "No performance model for this solver")
         : SolverPredictionDto.withStatus(solverId, PredictionStatus.UNAVAILABLE,
             "The prediction service could not be reached");
-  }
-
-  private String cacheKey(String typeId, String instance) {
-    // The models are part of the key: a new model version must not be answered from the cache.
-    var models = capabilities.forProblemType(typeId).values().stream()
-        .map(model -> model.solverId() + "=" + model.modelId() + "@" + model.version())
-        .sorted()
-        .toList();
-    return typeId + "|" + sha256(instance) + "|" + String.join(",", models);
   }
 
   /**
@@ -236,14 +239,14 @@ public class PredictionService {
    * The input serialized in the named format, converting it if needed. Empty if the format is
    * unknown to the format library or the input cannot be converted into it.
    */
-  Optional<String> serialize(FormattedValue<?> input, String formatName) {
+  Optional<PredictionInstance> serialize(FormattedValue<?> input, String formatName) {
     Format<?> format = conversionService.getRegistry().getFormat(formatName);
     if (format == null) {
       LOGGER.warn("The prediction service asks for the unknown input format {}", formatName);
       return Optional.empty();
     }
     try {
-      return Optional.of(serializeAs(input, format));
+      return Optional.of(new PredictionInstance(formatName, serializeAs(input, format)));
     } catch (FormatException | RuntimeException e) {
       LOGGER.debug("Could not express {} input as {}: {}",
           input.getFormat().getName(), formatName, e.getMessage());
@@ -263,14 +266,5 @@ public class PredictionService {
         .map(ProblemSolver::getId)
         .sorted(Comparator.naturalOrder())
         .toList();
-  }
-
-  static String sha256(String text) {
-    try {
-      var digest = MessageDigest.getInstance("SHA-256");
-      return HexFormat.of().formatHex(digest.digest(text.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is not available", e);
-    }
   }
 }
