@@ -12,6 +12,7 @@ import edu.kit.provideq.toolbox.api.dto.ProblemDto;
 import edu.kit.provideq.toolbox.meta.ProblemManagerProvider;
 import edu.kit.provideq.toolbox.meta.ProblemSolver;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
@@ -95,6 +97,22 @@ class QuboSolverTest {
     var solution = problem.getSolution().getSolutionData();
     assertNotNull(solution, problem.getSolution().getDebugData());
     assertEquals(optimum, solution.replaceAll("[\\s\"]", ""));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"QiskitQuboSolver"})
+  void solvesPurelyLinearObjective(String solverId) {
+    var problem = postQubo(Map.of(
+        "solverId", solverId,
+        "state", "SOLVING",
+        "inputFormat", "lp",
+        // small coefficients would let the D-Wave annealer miss the optimum now and then
+        "input", "Minimize\n obj: - 5 x1 + 5 x2 - 5 x3\nSubject To\nBinary\n x1 x2 x3\nEnd\n"));
+
+    // one "<variable> <value>" line per variable
+    var solution = problem.getSolution().getSolutionData();
+    assertNotNull(solution, problem.getSolution().getDebugData());
+    assertEquals(List.of("x1 1", "x2 0", "x3 1"), solution.lines().sorted().toList());
   }
 
   private ProblemDto postQubo(Map<String, Object> body) {
