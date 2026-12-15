@@ -46,7 +46,8 @@ decision = gp.Variable(container, name="decision", domain=[row], type="binary")
 linear_energy = gp.Sum(row, linear_coefficient[row] * decision[row])
 quadratic_energy = gp.Sum((row, column), quadratic_coefficient[row, column] * decision[row] * decision[column])
 qubo_model = gp.Model(
-    container, name="qubo", problem="MIQCP", sense="min",
+    container, name="qubo", problem="MIQCP",
+    sense="min" if lp_model.ModelSense == gurobipy.GRB.MINIMIZE else "max",
     # gurobipy has already applied the "/ 2" of the LP format to the quadratic terms
     objective=quadratic_energy + linear_energy + constant,
 )
