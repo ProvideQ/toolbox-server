@@ -6,6 +6,7 @@ import edu.kit.provideq.formats.lp.QuboSolutionFamily;
 import edu.kit.provideq.formats.lp.formats.LPFormat;
 import edu.kit.provideq.formats.lp.formats.LPSolutionFormat;
 import edu.kit.provideq.toolbox.ResourceProvider;
+import edu.kit.provideq.toolbox.exception.ConversionException;
 import edu.kit.provideq.toolbox.meta.RuleProperty;
 import edu.kit.provideq.toolbox.meta.RuleType;
 import edu.kit.provideq.toolbox.meta.Solution;
@@ -39,6 +40,7 @@ public class QrispQuboSolver extends QuboSolver {
 
   private final String scriptPath;
   private final String venv;
+  private final int maxSizeGate;
   private final ApplicationContext context;
   private final ResourceProvider resourceProvider;
 
@@ -46,10 +48,12 @@ public class QrispQuboSolver extends QuboSolver {
   public QrispQuboSolver(
       @Value("${path.qrisp.qubo}") String scriptPath,
       @Value("${venv.qrisp.qubo}") String venv,
+      @Value("${provideq.limits.qrisp-qubo.max-size-gate}") int maxSizeGate,
       ApplicationContext context,
       ResourceProvider resourceProvider) {
     this.scriptPath = scriptPath;
     this.venv = venv;
+    this.maxSizeGate = maxSizeGate;
     this.context = context;
     this.resourceProvider = resourceProvider;
   }
@@ -77,8 +81,8 @@ public class QrispQuboSolver extends QuboSolver {
             "The maximum number of variables that can be passed to the QAOA solver"
                 + " which will affect the size of the gate.",
             1,
-            10,
-            DEFAULT_MAX_NUMBER_OF_VARS
+            maxSizeGate,
+            Math.min(DEFAULT_MAX_NUMBER_OF_VARS, maxSizeGate)
         )
     );
   }
@@ -98,10 +102,14 @@ public class QrispQuboSolver extends QuboSolver {
     // Default value is 4, higher values are possible but might take much longer to simulate.
     int maxNumberOfVariables = properties.<IntegerSetting>getSetting(SETTING_MAX_NUMBER_OF_VARS)
         .map(IntegerSetting::getValue)
-        .orElse(DEFAULT_MAX_NUMBER_OF_VARS);
+        .orElse(Math.min(DEFAULT_MAX_NUMBER_OF_VARS, maxSizeGate));
 
     if (maxNumberOfVariables < 1) {
       return Mono.error(new IllegalArgumentException("Max number of variables must be at least 1"));
+    }
+    if (maxNumberOfVariables > maxSizeGate) {
+      throw new ConversionException("Max number of variables %d exceeds this server's limit %d"
+          .formatted(maxNumberOfVariables, maxSizeGate));
     }
 
     var processResult = context

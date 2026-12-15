@@ -1,9 +1,14 @@
 package edu.kit.provideq.toolbox.api;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import edu.kit.provideq.toolbox.api.dto.ProblemDto;
+import edu.kit.provideq.toolbox.meta.ProblemState;
+import edu.kit.provideq.toolbox.meta.SolutionStatus;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,9 +18,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
- * Tests the endpoints a benchmark reads besides the solve itself.
+ * Tests the endpoints a benchmark reads besides the solve itself, and that a server limit holds
+ * against a client's setting.
  */
-@SpringBootTest
+@SpringBootTest(properties = "provideq.limits.qrisp-qubo.max-size-gate=3")
 @AutoConfigureWebTestClient
 class BenchmarkEndpointsTest {
   private static final String LP = """
@@ -53,5 +59,29 @@ class BenchmarkEndpointsTest {
         .exchange()
         .expectStatus().isOk()
         .expectBody().json("[]");
+  }
+
+  @Test
+  void defaultSettingStaysWithinTheServerLimit() {
+    client.get().uri("/solvers/QUBO/QrispQuboSolver/settings")
+        .exchange()
+        .expectStatus().isOk()
+        .expectBody()
+        .jsonPath("$[0].max").isEqualTo(3)
+        .jsonPath("$[0].value").isEqualTo(3);
+  }
+
+  @Test
+  void settingAboveTheServerLimitIsInvalid() {
+    var setting = Map.of("name", "Max Number of Variables", "type", "INTEGER",
+        "description", "", "required", false, "min", 1, "max", 10, "value", 5);
+    var problem = createQubo(Map.of(
+        "solverId", "QrispQuboSolver",
+        "solverSettings", List.of(setting),
+        "state", "SOLVING"));
+
+    assertEquals(ProblemState.SOLVED, problem.getState());
+    assertEquals(SolutionStatus.INVALID, problem.getSolution().getStatus());
+    assertTrue(problem.getSolution().getDebugData().contains("limit 3"));
   }
 }
