@@ -18,8 +18,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
- * Tests the endpoints a benchmark reads besides the solve itself, and that a server limit holds
- * against a client's setting.
+ * Tests the endpoints a benchmark reads besides the solve itself: the trace and the server's
+ * version and limits, and that a limit holds against a client's setting.
  */
 @SpringBootTest(properties = "provideq.limits.qrisp-qubo.max-size-gate=3")
 @AutoConfigureWebTestClient
@@ -59,6 +59,16 @@ class BenchmarkEndpointsTest {
         .exchange()
         .expectStatus().isOk()
         .expectBody().json("[]");
+  }
+
+  @Test
+  void infoReportsTheActiveLimits() {
+    client.get().uri("/actuator/info")
+        .exchange()
+        .expectStatus().isOk()
+        .expectBody()
+        .jsonPath("$.limits.qrisp-qubo.max-size-gate").isEqualTo("3")
+        .jsonPath("$.limits.process-timeout").isEqualTo("0s");
   }
 
   @Test

@@ -3,6 +3,7 @@
 [versions]
 springBoot = "4.1.0"
 springDependencyManagement = "1.1.7"
+gitProperties = "4.0.2"
 springdoc = "3.0.3"
 jbool = "1.24"
 junit = "5.12.2"
@@ -11,6 +12,7 @@ mockito = "5.+"
 [libraries]
 spring-boot-starter-webflux = { module = "org.springframework.boot:spring-boot-starter-webflux" }
 spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 spring-boot-webtestclient = { module = "org.springframework.boot:spring-boot-webtestclient" }
 spring-boot-devtools = { module = "org.springframework.boot:spring-boot-devtools" }
@@ -23,3 +25,4 @@ mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
 spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "springDependencyManagement" }
+git-properties = { id = "com.gorylenko.gradle-git-properties", version.ref = "gitProperties" }
