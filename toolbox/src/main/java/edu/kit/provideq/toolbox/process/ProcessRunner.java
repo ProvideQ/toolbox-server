@@ -321,13 +321,18 @@ public class ProcessRunner {
       String processError;
       int processExitCode;
       try {
-        processBuilder.directory(new File(System.getProperty("user.dir")));
+        // output goes to files, so a full pipe cannot block the process
+        var outputFile = Path.of(problemDirectory, "process-stdout.log");
+        var errorFile = Path.of(problemDirectory, "process-stderr.log");
+        processBuilder.directory(new File(System.getProperty("user.dir")))
+            .redirectOutput(outputFile.toFile())
+            .redirectError(errorFile.toFile());
         Process process = processBuilder.start();
 
-        processOutput = resourceProvider.readStream(process.inputReader());
-        processError = resourceProvider.readStream(process.errorReader());
-
         processExitCode = process.waitFor();
+
+        processOutput = resourceProvider.readStream(Files.newInputStream(outputFile));
+        processError = resourceProvider.readStream(Files.newInputStream(errorFile));
       } catch (IOException e) {
         return new ProcessResult<>(
             false,
