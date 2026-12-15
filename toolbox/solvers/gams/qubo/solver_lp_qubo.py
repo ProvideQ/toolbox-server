@@ -32,7 +32,7 @@ quadratic_coefficient = gp.Parameter(
     records=[
         (variable_names[first], variable_names[second], coefficient)
         for (first, second), coefficient in quadratic_terms.items()
-    ],
+    ] or None,
 )
 linear_coefficient = gp.Parameter(
     container, name="linear_coefficient", domain=[row],
