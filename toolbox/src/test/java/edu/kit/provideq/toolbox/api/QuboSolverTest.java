@@ -116,6 +116,20 @@ class QuboSolverTest {
     assertEquals(List.of("x1 1", "x2 0", "x3 1"), solution.lines().sorted().toList());
   }
 
+  @Test
+  void dwaveMaximisesIfTheLpFileSaysSo() {
+    var problem = postQubo(Map.of(
+        "solverId", "DwaveQuboSolver",
+        "state", "SOLVING",
+        "inputFormat", "lp",
+        "input", "Maximize\n obj: 5 x1 - 5 x2 + [ 10 x1 * x3 ] / 2\n"
+            + "Subject To\nBinary\n x1 x2 x3\nEnd\n"));
+
+    var solution = problem.getSolution().getSolutionData();
+    assertNotNull(solution, problem.getSolution().getDebugData());
+    assertEquals(List.of("x1 1", "x2 0", "x3 1"), solution.lines().sorted().toList());
+  }
+
   private ProblemDto postQubo(Map<String, Object> body) {
     var problem = client.post().uri("/problems/QUBO")
         .contentType(MediaType.APPLICATION_JSON)
