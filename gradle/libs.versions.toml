@@ -6,6 +6,7 @@ springDependencyManagement = "1.1.7"
 gitProperties = "4.0.2"
 springdoc = "3.0.3"
 jbool = "1.24"
+commonsCsv = "1.14.1"
 junit = "5.12.2"
 mockito = "5.+"
 
@@ -20,6 +21,7 @@ springdoc-openapi-starter-webflux-ui = { module = "org.springdoc:springdoc-opena
 jbool-expressions = { module = "com.bpodgursky:jbool_expressions", version.ref = "jbool" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+commons-csv = { module = "org.apache.commons:commons-csv", version.ref = "commonsCsv" }
 mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 
 [plugins]

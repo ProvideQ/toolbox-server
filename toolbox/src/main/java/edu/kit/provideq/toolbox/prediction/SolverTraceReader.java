@@ -1,12 +1,15 @@
 package edu.kit.provideq.toolbox.prediction;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVParser;
 
 /**
  * Reads the anytime trace a solver script writes with {@code --trace-file}: a CSV with a header
@@ -17,6 +20,13 @@ public final class SolverTraceReader {
    * The trace file's name inside a solve's problem directory.
    */
   public static final String TRACE_FILE_NAME = "trace.csv";
+
+  /** The first row names the columns. */
+  private static final CSVFormat TRACE_FORMAT = CSVFormat.DEFAULT.builder()
+      .setHeader()
+      .setSkipHeaderRecord(true)
+      .setTrim(true)
+      .get();
 
   private SolverTraceReader() {
     throw new UnsupportedOperationException("Utility class");
@@ -32,30 +42,19 @@ public final class SolverTraceReader {
     if (!Files.isRegularFile(traceFile)) {
       return List.of();
     }
-    List<String> lines = Files.readAllLines(traceFile).stream()
-        .filter(line -> !line.isBlank())
-        .toList();
-    if (lines.isEmpty()) {
-      return List.of();
-    }
-
-    String[] header = lines.get(0).split(",");
     var rows = new ArrayList<Map<String, Double>>();
-    for (String line : lines.subList(1, lines.size())) {
-      String[] cells = line.split(",");
-      if (cells.length != header.length) {
-        throw new IOException("Trace row has %d cells, header has %d: %s"
-            .formatted(cells.length, header.length, line));
-      }
-      var row = new LinkedHashMap<String, Double>();
-      for (int column = 0; column < header.length; column++) {
-        try {
-          row.put(header[column].trim(), Double.parseDouble(cells[column].trim()));
-        } catch (NumberFormatException e) {
-          throw new IOException("Non-numeric trace value: " + cells[column], e);
+    try (var parser = CSVParser.parse(traceFile, StandardCharsets.UTF_8, TRACE_FORMAT)) {
+      for (var csvRow : parser) {
+        if (!csvRow.isConsistent()) {
+          throw new IOException("Trace row %d has %d cells instead of %d".formatted(
+              csvRow.getRecordNumber(), csvRow.size(), parser.getHeaderNames().size()));
         }
+        var row = new LinkedHashMap<String, Double>();
+        csvRow.toMap().forEach((column, value) -> row.put(column, Double.valueOf(value)));
+        rows.add(row);
       }
-      rows.add(row);
+    } catch (NumberFormatException e) {
+      throw new IOException("Non-numeric value in the trace: " + e.getMessage(), e);
     }
     return rows;
   }

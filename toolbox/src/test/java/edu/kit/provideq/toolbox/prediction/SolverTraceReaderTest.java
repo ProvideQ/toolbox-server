@@ -39,6 +39,13 @@ class SolverTraceReaderTest {
   }
 
   @Test
+  void incompleteRowIsAnError() throws IOException {
+    var file = directory.resolve("incomplete.csv");
+    Files.writeString(file, "step,quality\n1,0.5\n2\n");
+    assertThrows(IOException.class, () -> SolverTraceReader.read(file));
+  }
+
+  @Test
   void malformedRowIsAnError() throws IOException {
     var file = directory.resolve("bad.csv");
     Files.writeString(file, "step,quality\n1,0.5\n2,not-a-number\n");
