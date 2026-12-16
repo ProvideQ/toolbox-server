@@ -34,9 +34,11 @@ def main():
     type: Literal["sim", "hybrid", "qbsolv", "direct"] = args.type
 
     bqm: BinaryQuadraticModel | None = None
+    vars: list[str] = []
+    energy_sign = 1
     with open(args.file) as problem:
         bqm = coo.load(problem, vartype=BINARY)
-        if len(bqm.quadratic) == 0:
+        if bqm.num_variables == 0:
             bqm = None
 
     if bqm is None:
@@ -44,7 +46,11 @@ def main():
         (vars, quadratic_terms, linear_terms, constant_offset) = parse_qubo_from_lp(model)
 
         bqm = BinaryQuadraticModel(linear_terms, quadratic_terms, constant_offset, BINARY)
-        if len(bqm.quadratic) == 0:
+        if model.ModelSense == gp.GRB.MAXIMIZE:
+            # the samplers only minimise, so they get the problem with its sign flipped
+            energy_sign = -1
+            bqm.scale(energy_sign)
+        if bqm.num_variables == 0:
             bqm = None
 
     filename = os.path.basename(args.file)
@@ -74,7 +80,7 @@ def main():
                 var_name = vars[var_key] if isinstance(var_key, int) and var_key < len(vars) else var_key
                 out.write(f"{var_name} {value}\n")
     else:
-        print(sampleset.first.energy)
+        print(energy_sign * sampleset.first.energy)
         print(sampleset.first.sample)
 
     now = datetime.now().timestamp()

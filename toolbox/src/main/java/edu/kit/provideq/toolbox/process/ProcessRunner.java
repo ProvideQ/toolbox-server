@@ -1,19 +1,26 @@
 package edu.kit.provideq.toolbox.process;
 
 import edu.kit.provideq.toolbox.ResourceProvider;
+import edu.kit.provideq.toolbox.exception.ConversionException;
 import edu.kit.provideq.toolbox.meta.ProblemType;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.UnaryOperator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
@@ -55,6 +62,19 @@ public class ProcessRunner {
    */
   private static final String OUTPUT_FILE_NAME = "output";
 
+  /**
+   * The name of the trace file inside the problem directory.
+   */
+  private static final String TRACE_FILE_NAME = "trace.csv";
+
+  private static final Logger LOGGER = LoggerFactory.getLogger(ProcessRunner.class);
+
+  /**
+   * Exit code by which a process rejects its input ({@code EX_DATAERR} from sysexits.h).
+   * The solve then ends as an invalid input instead of an error.
+   */
+  public static final int INVALID_INPUT_EXIT_CODE = 65;
+
   protected final ProcessBuilder processBuilder;
   protected final List<BiFunction<ProblemType<?, ?>, UUID, Optional<Exception>>> preProcessors;
   protected final List<BiFunction<ProblemType<?, ?>, UUID, Optional<Exception>>> postProcessors;
@@ -65,6 +85,11 @@ public class ProcessRunner {
    * Only set when the run method is called.
    */
   private String problemDirectory;
+  private boolean recordsTrace;
+  /**
+   * Wall-clock limit of the process; zero means no limit.
+   */
+  private Duration timeout = Duration.ZERO;
 
   public ProcessRunner(ProcessBuilder processBuilder) {
     this.processBuilder = processBuilder;
@@ -91,6 +116,11 @@ public class ProcessRunner {
   @Autowired
   public void setResourceProvider(ResourceProvider resourceProvider) {
     this.resourceProvider = resourceProvider;
+  }
+
+  @Autowired
+  public void setTimeout(@Value("${provideq.process.timeout:0s}") Duration timeout) {
+    this.timeout = timeout;
   }
 
   /**
@@ -277,6 +307,30 @@ public class ProcessRunner {
     return this;
   }
 
+  /**
+   * Makes a solver script record its anytime trace: passes {@code --trace-file} to the script
+   * and attaches the rows it writes to the process result.
+   *
+   * @return ProcessRunner instance for chaining.
+   */
+  public ProcessRunner withTrace() {
+    recordsTrace = true;
+    return withArguments("--trace-file", PROBLEM_DIRECTORY_PATH + "/" + TRACE_FILE_NAME);
+  }
+
+  /**
+   * Reads the recorded trace. It is extra information, not part of the result: a missing or
+   * broken one never fails a solve.
+   */
+  private List<Map<String, Double>> readTrace() {
+    try {
+      return SolverTraceReader.read(Path.of(problemDirectory, TRACE_FILE_NAME));
+    } catch (IOException e) {
+      LOGGER.warn("Could not read the trace in {}: {}", problemDirectory, e.getMessage());
+      return List.of();
+    }
+  }
+
   protected void addCommand(String command) {
     List<String> existingCommands = processBuilder.command();
     existingCommands.add(command);
@@ -284,6 +338,18 @@ public class ProcessRunner {
   }
 
   protected <T> ProcessRunnerExecutor<T> getExecutor(
+      BiFunction<String, String, ProcessResult<T>> outputProcessor) {
+    var executor = getExecutorWithoutTrace(outputProcessor);
+    return (problemType, solutionId) -> {
+      var result = executor.run(problemType, solutionId);
+      return recordsTrace && problemDirectory != null
+          ? new ProcessResult<>(
+              result.success(), result.output(), result.errorOutput(), readTrace())
+          : result;
+    };
+  }
+
+  private <T> ProcessRunnerExecutor<T> getExecutorWithoutTrace(
       BiFunction<String, String, ProcessResult<T>> outputProcessor) {
     return (problemType, solutionId) -> {
       // Retrieve the problem directory
@@ -321,13 +387,25 @@ public class ProcessRunner {
       String processError;
       int processExitCode;
       try {
-        processBuilder.directory(new File(System.getProperty("user.dir")));
+        // output goes to files, so a full pipe cannot block the process
+        var outputFile = Path.of(problemDirectory, "process-stdout.log");
+        var errorFile = Path.of(problemDirectory, "process-stderr.log");
+        processBuilder.directory(new File(System.getProperty("user.dir")))
+            .redirectOutput(outputFile.toFile())
+            .redirectError(errorFile.toFile());
         Process process = processBuilder.start();
 
-        processOutput = resourceProvider.readStream(process.inputReader());
-        processError = resourceProvider.readStream(process.errorReader());
-
+        if (timeout.isPositive() && !process.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) {
+          process.descendants().forEach(ProcessHandle::destroyForcibly);
+          process.destroyForcibly();
+          return new ProcessResult<>(false, Optional.empty(), Optional.of(
+              "%s problem couldn't be solved, process timed out after %s".formatted(
+                  problemType.getId(), timeout)));
+        }
         processExitCode = process.waitFor();
+
+        processOutput = resourceProvider.readStream(Files.newInputStream(outputFile));
+        processError = resourceProvider.readStream(Files.newInputStream(errorFile));
       } catch (IOException e) {
         return new ProcessResult<>(
             false,
@@ -345,6 +423,11 @@ public class ProcessRunner {
             Optional.of("Thread InterruptedException while running process\n"
                 + e.getMessage())
         );
+      }
+
+      if (processExitCode == INVALID_INPUT_EXIT_CODE) {
+        throw new ConversionException("%s solver rejected the input:%n%s".formatted(
+            problemType.getId(), processError));
       }
 
       // Return prematurely if the process failed

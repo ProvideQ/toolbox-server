@@ -3,14 +3,14 @@ package edu.kit.provideq.toolbox.meta;
 import edu.kit.provideq.formats.core.FormattedValue;
 import edu.kit.provideq.formats.core.converters.ConversionService;
 import edu.kit.provideq.formats.core.families.FormatFamily;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import reactor.core.publisher.Mono;
@@ -36,7 +36,7 @@ final class SubProblems<InT extends FormatFamily, OutT extends FormatFamily>
 
     SubProblemEntry(SubRoutineDefinition<InT, OutT> definition) {
       this.definition = definition;
-      this.problems = new ArrayList<>();
+      this.problems = new CopyOnWriteArrayList<>();
     }
   }
 
@@ -55,8 +55,8 @@ final class SubProblems<InT extends FormatFamily, OutT extends FormatFamily>
       Consumer<Problem<?, ?>> problemAddedObserver,
       Consumer<Problem<?, ?>> problemRemovedObserver
   ) {
-    this.entries = Collections.synchronizedSet(new HashSet<>());
-    this.entryStateChangedObservers = Collections.synchronizedSet(new HashSet<>());
+    this.entries = new CopyOnWriteArraySet<>();
+    this.entryStateChangedObservers = new CopyOnWriteArraySet<>();
     this.problemAddedObserver = problemAddedObserver;
     this.problemRemovedObserver = problemRemovedObserver;
   }
@@ -118,6 +118,8 @@ final class SubProblems<InT extends FormatFamily, OutT extends FormatFamily>
       };
 
       entryStateChangedObservers.add(observer);
+      // the sub-problem is already visible to clients, so it may have been solved in the meantime
+      observer.accept(subProblem);
 
       // Remove the observer once this Mono is consumed and disposed
       sink.onDispose(() -> entryStateChangedObservers.remove(observer));
@@ -195,9 +197,7 @@ final class SubProblems<InT extends FormatFamily, OutT extends FormatFamily>
 
       @Override
       public void onStateChanged(Problem<SubInT, SubOutT> problem, ProblemState newState) {
-        // Collect in list to avoid ConcurrentModificationException
-        var observers = entryStateChangedObservers.stream().toList();
-        observers.forEach(observer -> observer.accept(problem));
+        entryStateChangedObservers.forEach(observer -> observer.accept(problem));
       }
 
       @Override

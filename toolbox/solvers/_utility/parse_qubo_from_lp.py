@@ -1,7 +1,11 @@
+from gurobipy import QuadExpr
+
+
 def parse_qubo_from_lp(model) -> tuple[list[str], dict[tuple[int, int], float], dict[int, float], float]:
     vars = [x.VarName for x in model.getVars() if x.VType == "B"]
 
-    obj = model.getObjective()
+    # gurobipy returns a LinExpr, which has no quadratic part, if all terms are linear
+    obj = QuadExpr(model.getObjective())
 
     quadratic_terms = {
         (vars.index(term[1].VarName), vars.index(term[2].VarName)): term[0]

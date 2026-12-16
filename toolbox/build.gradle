@@ -1,6 +1,8 @@
 plugins {
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.management)
+    // git.properties for GET /actuator/info: which commit a server runs
+    alias(libs.plugins.git.properties)
 }
 
 // overrides the defaults from the root build.gradle
@@ -10,8 +12,12 @@ version = '0.5.0'
 dependencies {
     implementation libs.spring.boot.starter.webflux
     implementation libs.spring.boot.starter.validation
+    implementation libs.spring.boot.starter.actuator
     implementation libs.springdoc.openapi.starter.webflux.ui
     implementation libs.jbool.expressions
+    implementation libs.commons.csv
+    implementation libs.commons.codec
+    implementation libs.caffeine
     implementation 'com.github.ProvideQ.jplex:input:703b4d0086'
     implementation files('lib/de.ovgu.featureide.lib.fm-v3.9.1.jar', 'lib/uvl-parser.jar')
     implementation project(':formats:formats-all')
@@ -24,6 +30,18 @@ dependencies {
 jar {
     // avoid creation of plain jar, spring boot will create a fat jar anyways
     enabled = false
+}
+
+springBoot {
+    buildInfo()
+}
+
+gitProperties {
+    dotGitDirectory = layout.projectDirectory.dir('../.git')
+    // Docker builds have no .git; the image digest identifies them
+    failOnNoGitDirectory = false
+    // no committer names or emails on a public server
+    keys = ['git.branch', 'git.commit.id', 'git.commit.time', 'git.dirty']
 }
 
 bootJar {

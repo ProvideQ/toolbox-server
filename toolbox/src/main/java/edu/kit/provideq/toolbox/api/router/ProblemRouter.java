@@ -1,5 +1,6 @@
 package edu.kit.provideq.toolbox.api.router;
 
+import static org.springdoc.core.fn.builders.parameter.Builder.parameterBuilder;
 import static org.springdoc.webflux.core.fn.SpringdocRouteBuilder.route;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.web.reactive.function.server.RequestPredicates.accept;
@@ -19,6 +20,9 @@ import edu.kit.provideq.toolbox.meta.ProblemManager;
 import edu.kit.provideq.toolbox.meta.ProblemManagerProvider;
 import edu.kit.provideq.toolbox.meta.ProblemState;
 import edu.kit.provideq.toolbox.meta.ProblemType;
+import edu.kit.provideq.toolbox.meta.Solution;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
+import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -33,6 +37,8 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebInputException;
 import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Scheduler;
+import reactor.core.scheduler.Schedulers;
 
 /**
  * This router handles requests regarding {@link Problem} instances.
@@ -53,6 +59,7 @@ public class ProblemRouter {
     return Streams.concat(
             managers.stream().map(this::defineCreateRoute),
             managers.stream().map(this::defineReadRoute),
+            managers.stream().map(this::defineTraceRoute),
             managers.stream().map(this::defineListRoute),
             managers.stream().map(this::defineUpdateRoute)
         )
@@ -81,6 +88,24 @@ public class ProblemRouter {
         accept(APPLICATION_JSON),
         req -> handleRead(manager, req),
         ops -> ProblemRouteDocumentation.configureReadDocs(manager, ops)
+    ).build();
+  }
+
+  /**
+   * Trace operation: GET /problems/TYPE/ID/trace.
+   */
+  private RouterFunction<ServerResponse> defineTraceRoute(ProblemManager<?, ?> manager) {
+    var type = manager.getType();
+    return route().GET(
+        getPathWithId(type) + "/trace",
+        accept(APPLICATION_JSON),
+        req -> handleTrace(manager, req),
+        ops -> ops
+            .operationId("%s/%s/trace".formatted(PROBLEMS_BASE_PATH, type.getId()))
+            .tag(type.getId())
+            .description("The solver's anytime trace of the problem's solution, one row per step;"
+                + " empty while solving or for solvers that record none.")
+            .parameter(parameterBuilder().in(ParameterIn.PATH).name(PROBLEM_ID_PARAM_NAME))
     ).build();
   }
 
@@ -117,8 +142,15 @@ public class ProblemRouter {
         .doOnNext(this::validate)
         .map(submittedDto -> {
           var problem = new Problem<>(manager.getType());
-          applySubmittedProblemPatch(manager, problem, submittedDto);
+          // Registered first: the patch may start the solve, and the manager's instance
+          // observers must see it.
           manager.addInstance(problem);
+          try {
+            applySubmittedProblemPatch(manager, problem, submittedDto, solveScheduler(req));
+          } catch (RuntimeException e) {
+            manager.removeInstance(problem);
+            throw e;
+          }
           return problem;
         })
         .map(ProblemDto::fromProblem);
@@ -134,6 +166,16 @@ public class ProblemRouter {
     var problem = RouterUtility.findProblemOrThrow(manager, problemId);
     var problemDto = ProblemDto.fromProblem(problem);
     return ok().body(Mono.just(problemDto), new ParameterizedTypeReference<>() {});
+  }
+
+  private <InT extends FormatFamily, OutT extends FormatFamily> Mono<ServerResponse> handleTrace(
+      ProblemManager<InT, OutT> manager,
+      ServerRequest req
+  ) {
+    var problemId = req.pathVariable(PROBLEM_ID_PARAM_NAME);
+    var problem = RouterUtility.findProblemOrThrow(manager, problemId);
+    var trace = problem.getSolution().map(Solution::getTrace).orElse(List.of());
+    return ok().bodyValue(trace);
   }
 
   private <InT extends FormatFamily, OutT extends FormatFamily> Mono<ServerResponse> handleList(
@@ -160,7 +202,7 @@ public class ProblemRouter {
         .bodyToMono(new ParameterizedTypeReference<ProblemDto>() {})
         .doOnNext(this::validate)
         .map(patchDto -> {
-          applySubmittedProblemPatch(manager, problem, patchDto);
+          applySubmittedProblemPatch(manager, problem, patchDto, solveScheduler(req));
           return problem;
         })
         .map(ProblemDto::fromProblem);
@@ -171,7 +213,8 @@ public class ProblemRouter {
   private <InT extends FormatFamily, OutT extends FormatFamily> void applySubmittedProblemPatch(
       ProblemManager<InT, OutT> manager,
       Problem<InT, OutT> problem,
-      ProblemDto patch
+      ProblemDto patch,
+      Scheduler solveScheduler
   ) {
     // update solver first as this can fail and we want to avoid partial updates
     if (patch.getSolverId() != null) {
@@ -197,8 +240,19 @@ public class ProblemRouter {
 
     // state must be changed at last as this might trigger other processes
     if (patch.getState() == ProblemState.SOLVING) {
-      problem.solve(conversionService).subscribe();
+      problem.solve(conversionService).subscribeOn(solveScheduler).subscribe();
     }
+  }
+
+  /**
+   * A solve blocks its thread, so by default the response waits for the solver, or for its first
+   * sub-problems. A client that sends {@code Prefer: respond-async} (RFC 7240) is answered at
+   * once, with the problem still solving, and polls the problem instead.
+   */
+  private static Scheduler solveScheduler(ServerRequest req) {
+    var respondAsync = req.headers().header("Prefer").stream()
+        .anyMatch(preference -> preference.contains("respond-async"));
+    return respondAsync ? Schedulers.boundedElastic() : Schedulers.immediate();
   }
 
   /**

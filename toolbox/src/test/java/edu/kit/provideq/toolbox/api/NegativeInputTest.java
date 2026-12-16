@@ -10,6 +10,7 @@ import edu.kit.provideq.toolbox.api.dto.ProblemDto;
 import edu.kit.provideq.toolbox.meta.ProblemState;
 import edu.kit.provideq.toolbox.meta.SolutionStatus;
 import java.time.Duration;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -151,5 +152,28 @@ class NegativeInputTest {
         .bodyValue(problemDtoMock)
         .exchange()
         .expectStatus().isBadRequest();
+  }
+
+  @Test
+  void rejectedCreationLeavesNoProblemBehind() {
+    int before = countSatProblems();
+
+    client.post()
+        .uri("/problems/" + SAT.getId())
+        .contentType(MediaType.APPLICATION_JSON)
+        .bodyValue(Map.of("solverId", "not-a-solver"))
+        .exchange()
+        .expectStatus().isBadRequest();
+
+    assertEquals(before, countSatProblems());
+  }
+
+  private int countSatProblems() {
+    return client.get().uri("/problems/" + SAT.getId())
+        .exchange()
+        .expectBodyList(ProblemDto.class)
+        .returnResult()
+        .getResponseBody()
+        .size();
   }
 }
