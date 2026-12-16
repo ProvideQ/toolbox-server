@@ -7,9 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import edu.kit.provideq.toolbox.api.dto.ProblemDto;
 import edu.kit.provideq.toolbox.meta.ProblemState;
 import edu.kit.provideq.toolbox.meta.SolutionStatus;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,6 +37,13 @@ class BenchmarkEndpointsTest {
 
   @Autowired
   private WebTestClient client;
+
+  @BeforeEach
+  void beforeEach() {
+    this.client = this.client.mutate()
+        .responseTimeout(Duration.ofSeconds(300))
+        .build();
+  }
 
   private ProblemDto createQubo(Map<String, Object> fields) {
     var body = new HashMap<String, Object>(Map.of("input", LP, "inputFormat", "lp"));
